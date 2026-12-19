@@ -18,7 +18,7 @@ label{font-size:13px;color:var(--mut);display:block;margin:12px 0 5px}
 
 .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:0 14px 40px #0008}
 .center{max-width:430px;margin:5vh auto}.center h1{text-align:center;margin:16px 0 4px}.sub{text-align:center;color:var(--mut);margin:0 0 8px}
-.trace{font-size:11px;color:var(--mut);white-space:nowrap}.foot{text-align:center;color:var(--mut);font-size:13px;padding:22px}.foot b{color:var(--org2)}
+.foot{text-align:center;color:var(--mut);font-size:13px;padding:22px}.foot b{color:var(--org2)}
 .top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.top .logo{width:64px;height:64px;margin:0}
 .top h1{margin:0;font-size:24px}.top h1 em{color:var(--org);font-style:normal}.sp{flex:1}
 .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tabs button{background:#2b1d13;color:var(--mut);border:1px solid var(--line)}
@@ -50,7 +50,7 @@ h2{margin:4px 0 14px}h3{margin:18px 0 6px;color:var(--org2)}
 @media print{body{background:#fff;color:#000}.no-print{display:none!important}.card{box-shadow:none;border-color:#ccc;background:#fff;color:#000}.mesa{break-inside:avoid}}
 </style></head><body>
 <div id="app" class="wrap"></div>
-<div class="foot no-print">Desenvolvido por <b>EM Desenvolvimento</b> · v1.2.0</div>
+<div class="foot no-print">Desenvolvido por <b>EM Desenvolvimento</b> · v1.3.0</div>
 <script>
 const $=s=>document.querySelector(s), app=$('#app');
 const money=v=>'R$ '+Number(v||0).toFixed(2).replace('.',',');
@@ -63,30 +63,46 @@ const sb=OFFICIAL?window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANO
 const params=new URLSearchParams(location.search);
 const CLIENT_TABLE=params.get('mesa')?parseInt(params.get('mesa'),10):null;
 const CLIENT_CODE=params.get('codigo')||'';
-let S={user:null,profile:null,tab:'comandas',menu:[],orders:[],requests:[],expenses:[],profiles:[],codes:{},cart:{},clientName:'',msg:'',err:'',demo:false,selOrder:null};
+let S={user:null,profile:null,tab:'comandas',menu:[],orders:[],requests:[],expenses:[],profiles:[],codes:{},cart:{},clientName:'',clientPhone:localStorage.getItem('marques-phone')||'',redemptions:[],msg:'',err:'',demo:false,selOrder:null};
 const logo=(cls='')=>`<img class="logo ${cls}" src="logo-marques.jpg" alt="Marques Na Brasa — Espetos Premium">`;
 function emailOf(name){return name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'.')+'@marques.local'}
 function itemsTotal(items){return (items||[]).reduce((a,i)=>a+Number(i.price)*Number(i.qty),0)}
 function cartItems(){return Object.values(S.cart).filter(i=>i.qty>0)}
+function normPhone(v){let d=String(v||'').replace(/\D/g,'');if(d.startsWith('55')&&d.length>11)d=d.slice(2);return d}
+function fmtPhone(d){d=normPhone(d);return d.length===11?`(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`:d.length===10?`(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`:d}
+function loyaltyStats(){
+  const by={};
+  S.orders.filter(o=>o.status==='fechada'&&normPhone(o.customer_phone)).forEach(o=>{
+    const ph=normPhone(o.customer_phone),day=(o.closed_at||o.created_at||'').slice(0,10);
+    by[ph]=by[ph]||{phone:ph,name:o.customer_name||'',days:new Set(),visits:0,total:0,last:'',redeemed:0};
+    if(day&&!by[ph].days.has(day)){by[ph].days.add(day);by[ph].visits++}
+    by[ph].total+=Number(o.total)||0;if(o.customer_name)by[ph].name=o.customer_name;
+    if(day>by[ph].last)by[ph].last=day;
+  });
+  (S.redemptions||[]).forEach(r=>{const ph=normPhone(r.customer_phone);if(by[ph])by[ph].redeemed++});
+  return Object.values(by).map(c=>({...c,days:undefined,earned:Math.floor(c.visits/10),available:Math.floor(c.visits/10)-c.redeemed,progress:c.visits%10}))
+    .sort((a,b)=>b.available-a.available||b.visits-a.visits);
+}
 /* ---------- dados ---------- */
 function demoLoad(){
   const d=JSON.parse(localStorage.getItem('marques-demo')||'null');
   if(d)return d;
   return {menu:MENU_SEED.map((m,i)=>({id:'m'+i,name:m[0],category:m[1],price:m[2],active:true})),
-    orders:[],requests:[],expenses:[],codes:{},profiles:[{id:'demo',name:'Matheus',approved:true,is_support:true,tabs:TABS.map(t=>t[0])}]};
+    orders:[],requests:[],expenses:[],redemptions:[],codes:{},profiles:[{id:'demo',name:'Matheus',approved:true,is_support:true,tabs:TABS.map(t=>t[0])}]};
 }
-function demoSave(){if(S.demo)localStorage.setItem('marques-demo',JSON.stringify({menu:S.menu,orders:S.orders,requests:S.requests,expenses:S.expenses,codes:S.codes,profiles:S.profiles}))}
+function demoSave(){if(S.demo)localStorage.setItem('marques-demo',JSON.stringify({menu:S.menu,orders:S.orders,requests:S.requests,expenses:S.expenses,redemptions:S.redemptions||[],codes:S.codes,profiles:S.profiles}))}
 async function loadAll(){
-  if(S.demo){const d=demoLoad();Object.assign(S,{menu:d.menu,orders:d.orders,requests:d.requests,expenses:d.expenses,codes:d.codes,profiles:d.profiles});return}
-  const [menu,orders,reqs,exp,profs,codes]=await Promise.all([
+  if(S.demo){const d=demoLoad();Object.assign(S,{menu:d.menu,orders:d.orders,requests:d.requests,expenses:d.expenses,redemptions:d.redemptions||[],codes:d.codes,profiles:d.profiles});return}
+  const [menu,orders,reqs,exp,profs,codes,reds]=await Promise.all([
     sb.from('menu_items').select('*').order('category').order('name'),
     sb.from('orders').select('*').order('created_at',{ascending:false}).limit(200),
     sb.from('table_requests').select('*').eq('status','aguardando').order('created_at'),
     sb.from('expenses').select('*').order('expense_date',{ascending:false}).limit(200),
     sb.from('profiles').select('*').order('created_at'),
-    sb.from('table_codes').select('*')]);
+    sb.from('table_codes').select('*'),
+    sb.from('loyalty_redemptions').select('*').order('created_at',{ascending:false}).limit(500)]);
   S.menu=menu.data||[];S.orders=orders.data||[];S.requests=reqs.data||[];
-  S.expenses=exp.data||[];S.profiles=profs.data||[];
+  S.expenses=exp.data||[];S.profiles=profs.data||[];S.redemptions=reds.data||[];
   S.codes={};(codes.data||[]).forEach(c=>S.codes[c.table_no]=c.code);
 }
 async function loadMenuPublic(){
@@ -172,6 +188,9 @@ function viewClient(){
   ${S.err?`<div class="err">${esc(S.err)}</div>`:''}${S.msg?`<div class="okbox">${esc(S.msg)}</div>`:''}
   <div class="card client-card"><label>Seu nome</label>
   <input id="cl-name" placeholder="Ex.: João" value="${esc(S.clientName)}" oninput="S.clientName=this.value">
+  <label>Telefone (cartão fidelidade)</label>
+  <input id="cl-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(19) 99999-9999" value="${esc(S.clientPhone)}" oninput="S.clientPhone=this.value">
+  <p class="mut">Informe o telefone e junte carimbos: <b>10 visitas = 1 espeto grátis</b>. O carimbo conta quando a comanda é fechada (1 por dia).</p>
   <nav class="catnav">${cats.map(c=>`<a href="#cat-${esc(c).replace(/[^a-zA-Z0-9]+/g,'-')}">${esc(c)}</a>`).join('')}</nav>
   ${menuHtml(true)}
   <div class="row" style="margin-top:10px"><button class="ghost" onclick="sendClientSignal('garcom')">Chamar garçom</button>
@@ -184,15 +203,18 @@ async function sendClientOrder(){
   S.err='';S.msg='';const name=(S.clientName||'').trim();
   if(!name){S.err='Informe seu nome pra casa saber de quem é o pedido.';return render()}
   const items=cartItems();if(!items.length)return;
+  const phone=normPhone(S.clientPhone);
+  if(S.clientPhone.trim()&&phone.length!==10&&phone.length!==11){S.err='Telefone incompleto — confira o DDD e o número, ou deixe em branco.';return render()}
+  if(phone)localStorage.setItem('marques-phone',fmtPhone(phone));
   if(!OFFICIAL){S.err='Sistema ainda não ligado ao banco oficial — pedido não enviado.';return render()}
-  const {error}=await sb.rpc('submit_table_request',{p_table:CLIENT_TABLE,p_code:CLIENT_CODE,p_name:name,p_type:'pedido',p_items:items});
+  const {error}=await sb.rpc('submit_table_request',{p_table:CLIENT_TABLE,p_code:CLIENT_CODE,p_name:name,p_phone:phone,p_type:'pedido',p_items:items});
   if(error){S.err='Não deu pra enviar: '+error.message;return render()}
   S.cart={};S.msg='Pedido enviado! Aguardando a casa aceitar na comanda da Mesa '+String(CLIENT_TABLE).padStart(2,'0')+'.';render();
 }
 async function sendClientSignal(type){
   S.err='';S.msg='';
   if(!OFFICIAL){S.err='Sistema ainda não ligado ao banco oficial.';return render()}
-  const {error}=await sb.rpc('submit_table_request',{p_table:CLIENT_TABLE,p_code:CLIENT_CODE,p_name:(S.clientName||'').trim(),p_type:type,p_items:[]});
+  const {error}=await sb.rpc('submit_table_request',{p_table:CLIENT_TABLE,p_code:CLIENT_CODE,p_name:(S.clientName||'').trim(),p_phone:normPhone(S.clientPhone),p_type:type,p_items:[]});
   if(error){S.err='Não deu: '+error.message;return render()}
   S.msg=type==='garcom'?'Garçom chamado!':'Conta pedida! A casa já foi avisada.';render();
 }
@@ -212,7 +234,7 @@ function viewComandas(){
   const busy=new Set(open.map(o=>o.table_no));
   let h=`<h2>Comandas</h2>`;
   if(S.requests.length)h+=`<div class="card" style="margin-bottom:14px"><h2>Chegou do celular</h2>`+
-    S.requests.map(r=>`<div class="item"><div style="flex:1"><b>Mesa ${String(r.table_no).padStart(2,'0')}${r.customer_name?' · '+esc(r.customer_name):''}</b>
+    S.requests.map(r=>`<div class="item"><div style="flex:1"><b>Mesa ${String(r.table_no).padStart(2,'0')}${r.customer_name?' · '+esc(r.customer_name):''}</b>${r.customer_phone?` <span class="mut">📱 ${esc(fmtPhone(r.customer_phone))}</span>`:''}
     <span class="badge ${r.type==='pedido'?'':'alert'}">${r.type==='pedido'?'Pedido':r.type==='garcom'?'Chamou garçom':'Pediu a conta'}</span>
     ${r.type==='pedido'?`<div class="mut">${(r.items||[]).map(i=>i.qty+'× '+esc(i.name)).join(', ')} · <b>${money(itemsTotal(r.items))}</b></div>`:''}</div>
     ${r.type==='pedido'?`<button class="small" onclick="acceptRequest('${r.id}')">Aceitar na comanda</button>
@@ -225,7 +247,7 @@ function viewComandas(){
   if(sel)h+=orderEditor(sel);
   h+=`<div class="grid">`+(open.length?open.map(o=>`<div class="card mesa">
     <div class="num">MESA <em>${String(o.table_no).padStart(2,'0')}</em></div>
-    <div class="mut">${esc(o.customer_name||'sem nome')}</div>
+    <div class="mut">${esc(o.customer_name||'sem nome')}${o.customer_phone?' · 📱 '+esc(fmtPhone(o.customer_phone)):''}</div>
     <div class="mut">${(o.items||[]).map(i=>i.qty+'× '+esc(i.name)).join(', ')||'sem itens ainda'}</div>
     <div class="total">${money(o.total)}</div>
     <div class="row" style="margin-top:10px"><button class="ghost small" onclick="S.selOrder='${o.id}';render()">Lançar itens</button>
@@ -266,24 +288,24 @@ async function orderQty(oid,ix,d){const o=S.orders.find(x=>x.id===oid);if(!o)ret
   o.items[ix].qty+=d;if(o.items[ix].qty<=0)o.items.splice(ix,1);await saveOrder(o)}
 async function closeOrder(oid){
   const pay=prompt('Fechar conta — forma de pagamento? (Pix, Cartão, Dinheiro)','Pix');if(pay===null)return;
-  if(S.demo){const o=S.orders.find(x=>x.id===oid);o.status='fechada';o.payment_method=pay;o.closed_by_name=S.profile.name;o.closed_at=new Date().toISOString();demoSave()}
-  else await sb.from('orders').update({status:'fechada',payment_method:pay,closed_at:new Date().toISOString(),closed_by:S.user.id,closed_by_name:S.profile.name}).eq('id',oid);
+  if(S.demo){const o=S.orders.find(x=>x.id===oid);o.status='fechada';o.payment_method=pay;o.closed_at=new Date().toISOString();demoSave()}
+  else await sb.from('orders').update({status:'fechada',payment_method:pay,closed_at:new Date().toISOString()}).eq('id',oid);
   S.selOrder=null;S.msg='Conta fechada.';if(!S.demo)await loadAll();render();
 }
 async function acceptRequest(rid){
   const r=S.requests.find(x=>x.id===rid);if(!r)return;
   let o=S.orders.find(x=>x.table_no===r.table_no&&x.status==='aberta');
   if(S.demo){
-    if(!o){o={id:'o'+Date.now(),table_no:r.table_no,customer_name:r.customer_name,status:'aberta',items:[],total:0};S.orders.unshift(o)}
+    if(!o){o={id:'o'+Date.now(),table_no:r.table_no,customer_name:r.customer_name,customer_phone:r.customer_phone||'',status:'aberta',items:[],total:0};S.orders.unshift(o)}
     (r.items||[]).forEach(i=>{const ex=o.items.find(x=>x.name===i.name);if(ex)ex.qty+=i.qty;else o.items.push({...i})});
-    o.total=itemsTotal(o.items);if(r.customer_name)o.customer_name=r.customer_name;
+    o.total=itemsTotal(o.items);if(r.customer_name)o.customer_name=r.customer_name;if(r.customer_phone)o.customer_phone=r.customer_phone;
     S.requests=S.requests.filter(x=>x.id!==rid);demoSave();
   }else{
-    if(!o){const {data}=await sb.from('orders').insert({table_no:r.table_no,customer_name:r.customer_name}).select().single();o=data}
+    if(!o){const {data}=await sb.from('orders').insert({table_no:r.table_no,customer_name:r.customer_name,customer_phone:r.customer_phone||''}).select().single();o=data}
     const items=[...(o.items||[])];
     (r.items||[]).forEach(i=>{const ex=items.find(x=>x.name===i.name);if(ex)ex.qty+=i.qty;else items.push({...i})});
-    await sb.from('orders').update({items,total:itemsTotal(items),customer_name:r.customer_name||o.customer_name}).eq('id',o.id);
-    await sb.from('table_requests').update({status:'aceito',accepted_by_name:S.profile.name}).eq('id',rid);
+    await sb.from('orders').update({items,total:itemsTotal(items),customer_name:r.customer_name||o.customer_name,customer_phone:r.customer_phone||o.customer_phone||''}).eq('id',o.id);
+    await sb.from('table_requests').update({status:'aceito'}).eq('id',rid);
     await loadAll();
   }
   S.msg='Pedido da Mesa '+String(r.table_no).padStart(2,'0')+' aceito na comanda.';render();
@@ -357,20 +379,32 @@ function viewCaixa(){
     <div>${'<div class="mut" style="text-align:center">Hoje</div>'}${bal(inToday,outToday)}</div>
     <div><div class="mut" style="text-align:center">Semana</div>${bal(inWeek,outWeek)}</div>
     <div><div class="mut" style="text-align:center">Mês</div>${bal(inMonth,outMonth)}</div></div>
-  <div class="card" style="margin-bottom:14px"><h2>Mesas fechadas</h2>${closed.length?closed.slice(0,30).map(o=>`<div class="item"><div style="flex:1"><b>Mesa ${String(o.table_no).padStart(2,'0')}</b> ${esc(o.customer_name||'')} <span class="trace">· ${esc(o.payment_method||'')} · fechada por ${esc(o.closed_by_name||'—')}${o.closed_at?' · '+new Date(o.closed_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''}</span></div><span class="price">${money(o.total)}</span></div>`).join(''):'<p class="mut">Nenhuma mesa fechada ainda.</p>'}</div><div class="card"><h2>Lançar saída</h2><div class="row">
+  <div class="card" style="margin-bottom:14px"><h2>Cartão fidelidade — 10 visitas = 1 espeto grátis</h2>
+  ${loyaltyStats().map(c=>`<div class="item" style="font-size:12px;padding:6px 0"><div style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(c.name||'sem nome')}</b> · ${esc(fmtPhone(c.phone))} · ${c.visits} visita(s) · carimbos ${c.progress}/10 · total ${money(c.total)} · última ${c.last?c.last.split('-').reverse().join('/'):'—'}${c.available>0?` · <b style="color:var(--org)">${c.available} espeto(s) grátis disponível(is)</b>`:''}</div>
+  ${c.available>0?`<button class="small fix" onclick="redeemLoyalty('${c.phone}')">Entregar espeto grátis</button>`:''}</div>`).join('')||'<p class="mut">Nenhum cliente com telefone ainda. O telefone informado no pedido pelo QR entra aqui quando a comanda fecha.</p>'}</div>
+  <div class="card"><h2>Lançar saída</h2><div class="row">
     <input id="ex-desc" placeholder="Descrição (ex.: gasolina)"><input id="ex-amt" type="number" step="0.01" min="0" placeholder="Valor">
     <select id="ex-cat"><option>Carro/transporte</option><option>Mercado/insumos</option><option>Funcionários</option><option>Aluguel/contas</option><option>Outros</option></select>
     <button class="fix" onclick="addExpense()">Lançar</button></div>
   ${S.expenses.map(e=>`<div class="item"><div style="flex:1"><b>${esc(e.description)}</b>
-    <div class="trace">${esc(e.category)} · ${e.expense_date.split('-').reverse().join('/')} · registrado por ${esc(e.created_by_name||'—')}</div></div>
+    <div class="mut">${esc(e.category)} · ${e.expense_date.split('-').reverse().join('/')}</div></div>
     <span class="price">− ${money(e.amount)}</span>
     <button class="ghost small" onclick="delExpense('${e.id}')">Excluir</button></div>`).join('')||'<p class="mut">Nenhuma saída lançada.</p>'}</div>`;
+}
+async function redeemLoyalty(phone){
+  const c=loyaltyStats().find(x=>x.phone===phone);
+  if(!c||c.available<=0)return;
+  if(!confirm('Entregar 1 espeto grátis para '+(c.name||fmtPhone(phone))+'? Isso baixa 10 carimbos.'))return;
+  const row={customer_phone:phone,customer_name:c.name||'',redeemed_by_name:S.profile?.name||''};
+  if(S.demo){S.redemptions=S.redemptions||[];S.redemptions.unshift({id:'lr'+Date.now(),...row,created_at:new Date().toISOString()});demoSave()}
+  else{const {error}=await sb.from('loyalty_redemptions').insert(row);if(error){S.err='Não deu pra registrar o resgate: '+error.message;return render()}await loadAll()}
+  S.msg='Espeto grátis entregue e registrado para '+(c.name||fmtPhone(phone))+'.';render();
 }
 async function addExpense(){
   const description=$('#ex-desc').value.trim(),amount=parseFloat($('#ex-amt').value),category=$('#ex-cat').value;
   if(!description||isNaN(amount)){S.err='Informe descrição e valor da saída.';return render()}
-  if(S.demo){S.expenses.unshift({id:'e'+Date.now(),description,amount,category,created_by_name:S.profile.name,expense_date:new Date().toISOString().slice(0,10)});demoSave()}
-  else{await sb.from('expenses').insert({description,amount,category,created_by:S.user.id,created_by_name:S.profile.name});await loadAll()}
+  if(S.demo){S.expenses.unshift({id:'e'+Date.now(),description,amount,category,expense_date:new Date().toISOString().slice(0,10)});demoSave()}
+  else{await sb.from('expenses').insert({description,amount,category});await loadAll()}
   render();
 }
 async function delExpense(id){
@@ -381,14 +415,14 @@ async function delExpense(id){
 function viewAcesso(){
   if(!S.profile.is_support)return `<div class="card">Só o suporte libera acessos e escolhe as abas de cada pessoa.</div>`;
   return `<h2>Acesso</h2><p class="mut">Cada pessoa entra com nome e senha, e só aparecem as abas liberadas pra ela. Quem pede primeiro acesso cai aqui aguardando.</p>
-  <div class="card" style="margin-bottom:14px"><h2>Cadastrar novo acesso</h2><div class="row"><input id="na-name" placeholder="Nome da pessoa" autocomplete="off"><input id="na-pass" type="password" placeholder="Senha inicial (mín. 6)" autocomplete="new-password"></div><div class="chk" style="margin:12px 0">${TABS.map(t=>`<label><input type="checkbox" id="na-tab-${t[0]}"> ${t[1]}</label>`).join('')}<label><input type="checkbox" id="na-admin"> Administrador (suporte)</label></div><button onclick="createAccess()">Cadastrar novo acesso</button><p class="mut">O acesso já nasce liberado com as abas marcadas. Administrador enxerga todas as abas e libera a equipe.</p></div><div class="grid">${S.profiles.map(p=>`<div class="card">
+  <div class="grid">${S.profiles.map(p=>`<div class="card">
     <b>${esc(p.name)}</b> ${p.is_support?'<span class="badge ok">suporte</span>':p.approved?'<span class="badge ok">liberado</span>':'<span class="badge alert">aguardando liberação</span>'}
     <div class="chk">${TABS.map(t=>`<label><input type="checkbox" id="tab-${p.id}-${t[0]}" ${(p.tabs||[]).includes(t[0])||p.is_support?'checked':''} ${p.is_support?'disabled':''}> ${t[1]}</label>`).join('')}</div>
     ${p.is_support?'':`<div class="row"><button class="small" onclick="saveAccess('${p.id}',true)">Liberar com estas abas</button>
     <button class="ghost small" onclick="saveAccess('${p.id}',false)">Bloquear</button></div>`}
   </div>`).join('')||'<div class="card">Nenhum acesso ainda.</div>'}</div>`;
 }
-async function createAccess(){S.err='';S.msg='';const name=$('#na-name').value.trim(),pass=$('#na-pass').value;const tabs=TABS.map(t=>t[0]).filter(t=>document.getElementById('na-tab-'+t)?.checked);const admin=$('#na-admin').checked;const allTabs=TABS.map(t=>t[0]);if(!name||pass.length<6){S.err='Informe nome e senha inicial de pelo menos 6 caracteres.';return render()}if(S.demo){S.profiles.push({id:'p'+Date.now(),name,approved:true,is_support:admin,tabs:admin?allTabs:tabs});demoSave();S.msg='Novo acesso cadastrado e liberado: '+name;return render()}const sb2=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY,{auth:{storageKey:'marques-new-access',persistSession:false,autoRefreshToken:false}});const {data,error}=await sb2.auth.signUp({email:emailOf(name),password:pass});if(error||!data.user){S.err='Não deu pra cadastrar: '+(error?error.message:'usuário não criado');return render()}const {error:e2}=await sb2.from('profiles').insert({id:data.user.id,name});await sb2.auth.signOut();if(e2){S.err='Usuário criado, mas o perfil falhou (nome já cadastrado?): '+e2.message;await loadAll();return render()}const {error:e3}=await sb.from('profiles').update({approved:true,is_support:admin,tabs:admin?allTabs:tabs}).eq('id',data.user.id);if(e3){S.err='Cadastro criado aguardando liberação: '+e3.message;await loadAll();return render()}S.msg='Novo acesso cadastrado e liberado: '+name;await loadAll();render()} async function saveAccess(id,approved){
+async function saveAccess(id,approved){
   const tabs=TABS.map(t=>t[0]).filter(t=>document.getElementById('tab-'+id+'-'+t)?.checked);
   if(S.demo){const p=S.profiles.find(x=>x.id===id);p.approved=approved;p.tabs=tabs;demoSave()}
   else{await sb.from('profiles').update({approved,tabs}).eq('id',id);await loadAll()}
