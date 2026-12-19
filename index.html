@@ -18,7 +18,7 @@ label{font-size:13px;color:var(--mut);display:block;margin:12px 0 5px}
 
 .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:0 14px 40px #0008}
 .center{max-width:430px;margin:5vh auto}.center h1{text-align:center;margin:16px 0 4px}.sub{text-align:center;color:var(--mut);margin:0 0 8px}
-.foot{text-align:center;color:var(--mut);font-size:13px;padding:22px}.foot b{color:var(--org2)}
+.trace{font-size:11px;color:var(--mut);white-space:nowrap}.foot{text-align:center;color:var(--mut);font-size:13px;padding:22px}.foot b{color:var(--org2)}
 .top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.top .logo{width:64px;height:64px;margin:0}
 .top h1{margin:0;font-size:24px}.top h1 em{color:var(--org);font-style:normal}.sp{flex:1}
 .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tabs button{background:#2b1d13;color:var(--mut);border:1px solid var(--line)}
@@ -50,7 +50,7 @@ h2{margin:4px 0 14px}h3{margin:18px 0 6px;color:var(--org2)}
 @media print{body{background:#fff;color:#000}.no-print{display:none!important}.card{box-shadow:none;border-color:#ccc;background:#fff;color:#000}.mesa{break-inside:avoid}}
 </style></head><body>
 <div id="app" class="wrap"></div>
-<div class="foot no-print">Desenvolvido por <b>EM Desenvolvimento</b> · v1.3.0</div>
+<div class="foot no-print">Desenvolvido por <b>EM Desenvolvimento</b> · v1.4.0</div>
 <script>
 const $=s=>document.querySelector(s), app=$('#app');
 const money=v=>'R$ '+Number(v||0).toFixed(2).replace('.',',');
@@ -289,7 +289,7 @@ async function orderQty(oid,ix,d){const o=S.orders.find(x=>x.id===oid);if(!o)ret
 async function closeOrder(oid){
   const pay=prompt('Fechar conta — forma de pagamento? (Pix, Cartão, Dinheiro)','Pix');if(pay===null)return;
   if(S.demo){const o=S.orders.find(x=>x.id===oid);o.status='fechada';o.payment_method=pay;o.closed_at=new Date().toISOString();demoSave()}
-  else await sb.from('orders').update({status:'fechada',payment_method:pay,closed_at:new Date().toISOString()}).eq('id',oid);
+  else await sb.from('orders').update({status:'fechada',payment_method:pay,closed_at:new Date().toISOString(),closed_by:S.user.id,closed_by_name:S.profile.name}).eq('id',oid);
   S.selOrder=null;S.msg='Conta fechada.';if(!S.demo)await loadAll();render();
 }
 async function acceptRequest(rid){
@@ -305,7 +305,7 @@ async function acceptRequest(rid){
     const items=[...(o.items||[])];
     (r.items||[]).forEach(i=>{const ex=items.find(x=>x.name===i.name);if(ex)ex.qty+=i.qty;else items.push({...i})});
     await sb.from('orders').update({items,total:itemsTotal(items),customer_name:r.customer_name||o.customer_name,customer_phone:r.customer_phone||o.customer_phone||''}).eq('id',o.id);
-    await sb.from('table_requests').update({status:'aceito'}).eq('id',rid);
+    await sb.from('table_requests').update({status:'aceito',accepted_by_name:S.profile.name}).eq('id',rid);
     await loadAll();
   }
   S.msg='Pedido da Mesa '+String(r.table_no).padStart(2,'0')+' aceito na comanda.';render();
@@ -348,7 +348,7 @@ function viewItens(){
   <button class="fix" onclick="addItem()">+ Adicionar</button></div>
   ${S.menu.map(m=>`<div class="item"><div style="flex:1"><b>${esc(m.name)}</b><div class="mut">${esc(m.category)}${m.active?'':' · inativo'}</div></div>
     <span class="price">${money(m.price)}</span>
-    <button class="ghost small" onclick="toggleItem('${m.id}')">${m.active?'Desativar':'Ativar'}</button></div>`).join('')}</div>`;
+    <input id="price-${m.id}" type="number" step="0.01" min="0" value="${m.price}" style="width:92px;padding:7px 9px" aria-label="Preço de ${esc(m.name)}"><button class="small" onclick="savePrice('${m.id}')">Salvar preço</button><button class="ghost small" onclick="toggleItem('${m.id}')">${m.active?'Desativar':'Ativar'}</button></div>`).join('')}</div>`;
 }
 async function addItem(){
   const name=$('#it-name').value.trim(),category=$('#it-cat').value.trim()||'Variedades',price=parseFloat($('#it-price').value);
@@ -357,7 +357,7 @@ async function addItem(){
   else{await sb.from('menu_items').insert({name,category,price});await loadAll()}
   render();
 }
-async function toggleItem(id){const m=S.menu.find(x=>x.id===id);if(!m)return;
+async function savePrice(id){const m=S.menu.find(x=>x.id===id);const v=Number(document.getElementById('price-'+id).value);if(!m||isNaN(v)||v<0){S.err='Preço inválido.';return render()}S.err='';if(S.demo){m.price=v;demoSave();S.msg='Preço atualizado: '+m.name+' '+money(v);return render()}const {error}=await sb.from('menu_items').update({price:v}).eq('id',id);if(error){S.err=error.message;return render()}S.msg='Preço atualizado: '+m.name+' '+money(v);await loadAll();render()} async function toggleItem(id){const m=S.menu.find(x=>x.id===id);if(!m)return;
   if(S.demo){m.active=!m.active;demoSave()}
   else{await sb.from('menu_items').update({active:!m.active}).eq('id',id);await loadAll()}
   render();}
@@ -382,12 +382,12 @@ function viewCaixa(){
   <div class="card" style="margin-bottom:14px"><h2>Cartão fidelidade — 10 visitas = 1 espeto grátis</h2>
   ${loyaltyStats().map(c=>`<div class="item" style="font-size:12px;padding:6px 0"><div style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(c.name||'sem nome')}</b> · ${esc(fmtPhone(c.phone))} · ${c.visits} visita(s) · carimbos ${c.progress}/10 · total ${money(c.total)} · última ${c.last?c.last.split('-').reverse().join('/'):'—'}${c.available>0?` · <b style="color:var(--org)">${c.available} espeto(s) grátis disponível(is)</b>`:''}</div>
   ${c.available>0?`<button class="small fix" onclick="redeemLoyalty('${c.phone}')">Entregar espeto grátis</button>`:''}</div>`).join('')||'<p class="mut">Nenhum cliente com telefone ainda. O telefone informado no pedido pelo QR entra aqui quando a comanda fecha.</p>'}</div>
-  <div class="card"><h2>Lançar saída</h2><div class="row">
+  <div class="card" style="margin-bottom:14px"><h2>Mesas fechadas</h2>${closed.length?closed.slice(0,30).map(o=>`<div class="item"><div style="flex:1"><b>Mesa ${String(o.table_no).padStart(2,'0')}</b> ${esc(o.customer_name||'')} <span class="trace">· ${esc(o.payment_method||'')} · fechada por ${esc(o.closed_by_name||'—')}${o.closed_at?' · '+new Date(o.closed_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''}</span></div><span class="price">${money(o.total)}</span></div>`).join(''):'<p class="mut">Nenhuma mesa fechada ainda.</p>'}</div><div class="card"><h2>Lançar saída</h2><div class="row">
     <input id="ex-desc" placeholder="Descrição (ex.: gasolina)"><input id="ex-amt" type="number" step="0.01" min="0" placeholder="Valor">
     <select id="ex-cat"><option>Carro/transporte</option><option>Mercado/insumos</option><option>Funcionários</option><option>Aluguel/contas</option><option>Outros</option></select>
     <button class="fix" onclick="addExpense()">Lançar</button></div>
   ${S.expenses.map(e=>`<div class="item"><div style="flex:1"><b>${esc(e.description)}</b>
-    <div class="mut">${esc(e.category)} · ${e.expense_date.split('-').reverse().join('/')}</div></div>
+    <div class="trace">${esc(e.category)} · ${e.expense_date.split('-').reverse().join('/')} · registrado por ${esc(e.created_by_name||'—')}</div></div>
     <span class="price">− ${money(e.amount)}</span>
     <button class="ghost small" onclick="delExpense('${e.id}')">Excluir</button></div>`).join('')||'<p class="mut">Nenhuma saída lançada.</p>'}</div>`;
 }
@@ -404,7 +404,7 @@ async function addExpense(){
   const description=$('#ex-desc').value.trim(),amount=parseFloat($('#ex-amt').value),category=$('#ex-cat').value;
   if(!description||isNaN(amount)){S.err='Informe descrição e valor da saída.';return render()}
   if(S.demo){S.expenses.unshift({id:'e'+Date.now(),description,amount,category,expense_date:new Date().toISOString().slice(0,10)});demoSave()}
-  else{await sb.from('expenses').insert({description,amount,category});await loadAll()}
+  else{await sb.from('expenses').insert({description,amount,category,created_by:S.user.id,created_by_name:S.profile.name});await loadAll()}
   render();
 }
 async function delExpense(id){
@@ -415,14 +415,14 @@ async function delExpense(id){
 function viewAcesso(){
   if(!S.profile.is_support)return `<div class="card">Só o suporte libera acessos e escolhe as abas de cada pessoa.</div>`;
   return `<h2>Acesso</h2><p class="mut">Cada pessoa entra com nome e senha, e só aparecem as abas liberadas pra ela. Quem pede primeiro acesso cai aqui aguardando.</p>
-  <div class="grid">${S.profiles.map(p=>`<div class="card">
+  <div class="card" style="margin-bottom:14px"><h2>Cadastrar novo acesso</h2><div class="row"><input id="na-name" placeholder="Nome da pessoa" autocomplete="off"><input id="na-pass" type="password" placeholder="Senha inicial (mín. 6)" autocomplete="new-password"></div><div class="chk" style="margin:12px 0">${TABS.map(t=>`<label><input type="checkbox" id="na-tab-${t[0]}"> ${t[1]}</label>`).join('')}<label><input type="checkbox" id="na-admin"> Administrador (suporte)</label></div><button onclick="createAccess()">Cadastrar novo acesso</button><p class="mut">O acesso já nasce liberado com as abas marcadas. Administrador enxerga todas as abas e libera a equipe.</p></div><div class="grid">${S.profiles.map(p=>`<div class="card">
     <b>${esc(p.name)}</b> ${p.is_support?'<span class="badge ok">suporte</span>':p.approved?'<span class="badge ok">liberado</span>':'<span class="badge alert">aguardando liberação</span>'}
     <div class="chk">${TABS.map(t=>`<label><input type="checkbox" id="tab-${p.id}-${t[0]}" ${(p.tabs||[]).includes(t[0])||p.is_support?'checked':''} ${p.is_support?'disabled':''}> ${t[1]}</label>`).join('')}</div>
     ${p.is_support?'':`<div class="row"><button class="small" onclick="saveAccess('${p.id}',true)">Liberar com estas abas</button>
     <button class="ghost small" onclick="saveAccess('${p.id}',false)">Bloquear</button></div>`}
   </div>`).join('')||'<div class="card">Nenhum acesso ainda.</div>'}</div>`;
 }
-async function saveAccess(id,approved){
+async function createAccess(){S.err='';S.msg='';const name=$('#na-name').value.trim(),pass=$('#na-pass').value;const tabs=TABS.map(t=>t[0]).filter(t=>document.getElementById('na-tab-'+t)?.checked);const admin=$('#na-admin').checked;const allTabs=TABS.map(t=>t[0]);if(!name||pass.length<6){S.err='Informe nome e senha inicial de pelo menos 6 caracteres.';return render()}if(S.demo){S.profiles.push({id:'p'+Date.now(),name,approved:true,is_support:admin,tabs:admin?allTabs:tabs});demoSave();S.msg='Novo acesso cadastrado e liberado: '+name;return render()}const sb2=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY,{auth:{storageKey:'marques-new-access',persistSession:false,autoRefreshToken:false}});const {data,error}=await sb2.auth.signUp({email:emailOf(name),password:pass});if(error||!data.user){S.err='Não deu pra cadastrar: '+(error?error.message:'usuário não criado');return render()}const {error:e2}=await sb2.from('profiles').insert({id:data.user.id,name});await sb2.auth.signOut();if(e2){S.err='Usuário criado, mas o perfil falhou (nome já cadastrado?): '+e2.message;await loadAll();return render()}const {error:e3}=await sb.from('profiles').update({approved:true,is_support:admin,tabs:admin?allTabs:tabs}).eq('id',data.user.id);if(e3){S.err='Cadastro criado aguardando liberação: '+e3.message;await loadAll();return render()}S.msg='Novo acesso cadastrado e liberado: '+name;await loadAll();render()} async function saveAccess(id,approved){
   const tabs=TABS.map(t=>t[0]).filter(t=>document.getElementById('tab-'+id+'-'+t)?.checked);
   if(S.demo){const p=S.profiles.find(x=>x.id===id);p.approved=approved;p.tabs=tabs;demoSave()}
   else{await sb.from('profiles').update({approved,tabs}).eq('id',id);await loadAll()}
