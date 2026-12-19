@@ -162,4 +162,4 @@ insert into public.menu_items(name, category, price) values
 ('Heineken long neck','Bebidas Alcoólicas',12),('Original lata','Bebidas Alcoólicas',7.50),
 ('Skol lata','Bebidas Alcoólicas',6),('Ice','Bebidas Alcoólicas',10),
 ('Vodka com energético','Drinks',25),('Campari c/ suco de laranja','Drinks',15)
-on conflict (name) do nothing;
+on conflict (name) do nothing;  -- Rastreabilidade do Caixa (v1.2.0): quem registrou gasto, aceitou pedido e fechou a mesa alter table public.expenses add column if not exists created_by uuid references auth.users(id) on delete set null; alter table public.expenses add column if not exists created_by_name text; alter table public.orders add column if not exists created_by_name text; alter table public.orders add column if not exists closed_by uuid references auth.users(id) on delete set null; alter table public.orders add column if not exists closed_by_name text; alter table public.table_requests add column if not exists accepted_by_name text;
