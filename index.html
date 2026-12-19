@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marques Na Brasa — Sistema</title>
+<meta name="description" content="Comandas, QR nas mesas, caixa e acessos do Marques Na Brasa.">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<style>
+:root{--bg:#120d0a;--card:#1e1611;--card2:#291c14;--line:#3d2a1c;--txt:#f7ead9;--mut:#c9a982;--org:#ff7a1a;--org2:#ffb347;--red:#e63b2e;--ok:#35c759}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(900px 500px at 50% -10%,#4a2408,var(--bg));color:var(--txt);min-height:100vh}
+a{color:var(--org2)}button{cursor:pointer;border:0;border-radius:12px;padding:11px 16px;font-weight:700;background:linear-gradient(135deg,var(--org),var(--red));color:#fff;font-size:15px}
+button.ghost{background:#33241a;color:var(--txt);border:1px solid var(--line)}button.small{padding:7px 11px;font-size:13px;border-radius:9px}
+input,select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:#160f0b;color:var(--txt);font-size:16px}
+label{font-size:13px;color:var(--mut);display:block;margin:12px 0 5px}
+.wrap{max-width:1180px;margin:0 auto;padding:18px}
+.logo{width:118px;height:118px;border-radius:50%;margin:0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:2px solid var(--org);background:radial-gradient(circle at 50% 35%,#5a2c08,#180f08 70%);box-shadow:0 0 34px #ff7a1a55}
+.logo b{font-size:21px;letter-spacing:1px}.logo span{color:var(--org2);font-weight:800;font-size:15px}.logo small{color:var(--mut);font-size:9px;letter-spacing:2px}
+.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:0 14px 40px #0008}
+.center{max-width:430px;margin:5vh auto}.center h1{text-align:center;margin:16px 0 4px}.sub{text-align:center;color:var(--mut);margin:0 0 8px}
+.foot{text-align:center;color:var(--mut);font-size:13px;padding:22px}.foot b{color:var(--org2)}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.top .logo{width:62px;height:62px;margin:0}.top .logo b{font-size:12px}.top .logo span{font-size:9px}.top .logo small{display:none}
+.top h1{margin:0;font-size:24px}.top h1 em{color:var(--org);font-style:normal}.sp{flex:1}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tabs button{background:#2b1d13;color:var(--mut);border:1px solid var(--line)}
+.tabs button.on{background:linear-gradient(135deg,var(--org),var(--red));color:#fff;border-color:transparent}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.mesa{text-align:center}.mesa .num{font-size:30px;font-weight:900}.mesa .num em{color:var(--org);font-style:normal}
+.qr{background:#fff;border-radius:14px;padding:10px;display:inline-block;margin:10px auto}.qr img,.qr canvas{display:block}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;background:#3a2413;color:var(--org2);font-size:12px;font-weight:700}
+.badge.alert{background:var(--red);color:#fff}.badge.ok{background:#12351c;color:#7be495}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.row .fix{flex:0 0 auto}
+.item{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}.item:last-child{border:0}
+.price{color:var(--org2);font-weight:800;white-space:nowrap}.mut{color:var(--mut);font-size:14px}
+.qty{display:flex;align-items:center;gap:8px}.qty button{width:36px;height:36px;padding:0;border-radius:50%;font-size:19px}
+h2{margin:4px 0 14px}h3{margin:18px 0 6px;color:var(--org2)}
+.banner{background:#4a2b05;border:1px solid var(--org);border-radius:14px;padding:12px 16px;margin:14px 0;font-weight:700}
+.err{background:#4a100b;border:1px solid var(--red);border-radius:14px;padding:12px 16px;margin:14px 0}
+.okbox{background:#0f3319;border:1px solid var(--ok);border-radius:14px;padding:12px 16px;margin:14px 0}
+.total{font-size:22px;font-weight:900}.total em{color:var(--org);font-style:normal}
+.chk{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.chk label{display:flex;gap:6px;align-items:center;background:#2b1d13;border:1px solid var(--line);padding:8px 12px;border-radius:999px;margin:0;color:var(--txt)}
+.chk input{width:auto}
+@media print{body{background:#fff;color:#000}.no-print{display:none!important}.card{box-shadow:none;border-color:#ccc;background:#fff;color:#000}.mesa{break-inside:avoid}}
+</style></head><body>
+<div id="app" class="wrap"></div>
+<div class="foot no-print">Desenvolvido por <b>EM Desenvolvimento</b></div>
+<script>
+const $=s=>document.querySelector(s), app=$('#app');
+const money=v=>'R$ '+Number(v||0).toFixed(2).replace('.',',');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TABS=[['comandas','Comandas'],['mesas','Mesas QR'],['itens','Itens'],['caixa','Caixa'],['acesso','Acesso']];
+const MENU_SEED=[["Fraldinha com queijo","Espetos Premium",15],["Medalhão de frango","Espetos Premium",13],["Medalhão de batata com catupiry","Espetos Premium",13],["Medalhão de queijo coalho","Espetos Premium",15],["Medalhão de tilápia","Espetos Premium",15],["Medalhão de coração de frango","Espetos Premium",15],["Linguiça gourmet","Espetos Premium",12],["Picanha Angus","Espetos Premium",18],["Kafta com queijo","Espetos Premium",13],["Carne com legumes","Espetos Premium",12],["Panceta c/ abacaxi","Espetos Premium",13],["Tulipa","Espetos Premium",13],["Carne","Espetos Comuns",10],["Frango","Espetos Comuns",9],["Linguiça toscana","Espetos Comuns",10],["Kafta","Espetos Comuns",10],["Panceta","Espetos Comuns",10],["Coração de frango","Espetos Comuns",12],["Medalhão de batata","Espetos Comuns",10],["Pão de alho","Variedades",8],["Queijo coalho","Variedades",8],["Romeu e Julieta","Variedades",12],["Queijo coalho c/ doce de leite","Variedades",12],["Coca-Cola 350ml","Bebidas",7.5],["Guaraná Antarctica 350ml","Bebidas",6],["Del Valle 310ml","Bebidas",6.5],["Água s/ gás","Bebidas",4.5],["Água c/ gás","Bebidas",5],["Heineken long neck","Bebidas Alcoólicas",12],["Original lata","Bebidas Alcoólicas",7.5],["Skol lata","Bebidas Alcoólicas",6],["Ice","Bebidas Alcoólicas",10],["Vodka com energético","Drinks",25],["Campari c/ suco de laranja","Drinks",15]];
+const cfg=window.MARQUES_CONFIG||{};
+const OFFICIAL=!!(cfg.SUPABASE_URL&&cfg.SUPABASE_ANON_KEY);
+const sb=OFFICIAL?window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY):null;
+const params=new URLSearchParams(location.search);
+const CLIENT_TABLE=params.get('mesa')?parseInt(params.get('mesa'),10):null;
+const CLIENT_CODE=params.get('codigo')||'';
+let S={user:null,profile:null,tab:'comandas',menu:[],orders:[],requests:[],expenses:[],profiles:[],codes:{},cart:{},clientName:'',msg:'',err:'',demo:false,selOrder:null};
+const logo=(cls='')=>`<div class="logo ${cls}"><b>MARQUES</b><span>NA BRASA</span><small>ESPETOS PREMIUM</small></div>`;
+function emailOf(name){return name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'.')+'@marques.local'}
+function itemsTotal(items){return (items||[]).reduce((a,i)=>a+Number(i.price)*Number(i.qty),0)}
+function cartItems(){return Object.values(S.cart).filter(i=>i.qty>0)}
+/* ---------- dados ---------- */
+function demoLoad(){
+  const d=JSON.parse(localStorage.getItem('marques-demo')||'null');
+  if(d)return d;
+  return {menu:MENU_SEED.map((m,i)=>({id:'m'+i,name:m[0],category:m[1],price:m[2],active:true})),
+    orders:[],requests:[],expenses:[],codes:{},profiles:[{id:'demo',name:'Matheus',approved:true,is_support:true,tabs:TABS.map(t=>t[0])}]};
+}
+function demoSave(){if(S.demo)localStorage.setItem('marques-demo',JSON.stringify({menu:S.menu,orders:S.orders,requests:S.requests,expenses:S.expenses,codes:S.codes,profiles:S.profiles}))}
+async function loadAll(){
+  if(S.demo){const d=demoLoad();Object.assign(S,{menu:d.menu,orders:d.orders,requests:d.requests,expenses:d.expenses,codes:d.codes,profiles:d.profiles});return}
+  const [menu,orders,reqs,exp,profs,codes]=await Promise.all([
+    sb.from('menu_items').select('*').order('category').order('name'),
+    sb.from('orders').select('*').order('created_at',{ascending:false}).limit(200),
+    sb.from('table_requests').select('*').eq('status','aguardando').order('created_at'),
+    sb.from('expenses').select('*').order('expense_date',{ascending:false}).limit(200),
+    sb.from('profiles').select('*').order('created_at'),
+    sb.from('table_codes').select('*')]);
+  S.menu=menu.data||[];S.orders=orders.data||[];S.requests=reqs.data||[];
+  S.expenses=exp.data||[];S.profiles=profs.data||[];
+  S.codes={};(codes.data||[]).forEach(c=>S.codes[c.table_no]=c.code);
+}
+async function loadMenuPublic(){
+  if(!OFFICIAL){S.menu=MENU_SEED.map((m,i)=>({id:'m'+i,name:m[0],category:m[1],price:m[2],active:true}));return}
+  const {data}=await sb.from('menu_items').select('*').eq('active',true).order('category').order('name');
+  S.menu=data||[];
+}
+let pollTimer=null;
+function startSync(){
+  clearInterval(pollTimer);
+  const tick=async()=>{if(!S.profile||!S.profile.approved)return;
+    if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))return;
+    await loadAll();render()};
+  pollTimer=setInterval(tick,3000);
+  if(sb){sb.channel('marques').on('postgres_changes',{event:'*',schema:'public'},tick).subscribe()}
+}
+/* ---------- telas: acesso ---------- */
+function viewSetup(){
+  app.innerHTML=`<div class="center card">${logo()}<h1>Marques <span style="color:var(--org)">Na Brasa</span></h1>
+  <p class="sub">Sistema oficial aguardando a ligação com o banco.</p>
+  <div class="banner">Falta preencher <b>config.js</b> com a URL e a anon key do Supabase do Marques. Sem isso nada sincroniza entre PC e celular.</div>
+  <p class="mut">Passo a passo completo no arquivo <b>README.md</b> que acompanha o sistema. Depois de publicar, este mesmo link vira o oficial: casa no PC, QR nas mesas e pedido do cliente caindo em Comandas.</p>
+  <button class="ghost" style="width:100%" onclick="enterDemo()">Ver demonstração nesta tela (não sincroniza)</button></div>`;
+}
+function viewLogin(){
+  app.innerHTML=`<div class="center card">${logo()}<h1>Login</h1><p class="sub">Marques Na Brasa</p>
+  ${S.err?`<div class="err">${esc(S.err)}</div>`:''}${S.msg?`<div class="okbox">${esc(S.msg)}</div>`:''}
+  <label>Nome</label><input id="lg-name" autocomplete="username" placeholder="Seu nome">
+  <label>Senha</label><input id="lg-pass" type="password" autocomplete="current-password" placeholder="Sua senha">
+  <div style="height:16px"></div><button style="width:100%" onclick="doLogin()">Entrar</button>
+  <div style="height:10px"></div><button class="ghost" style="width:100%" onclick="doFirstAccess()">Primeiro acesso — pedir liberação</button>
+  <p class="mut" style="text-align:center">Cliente não entra por aqui: ele escaneia o QR da plaquinha da mesa dele.</p></div>`;
+  $('#lg-pass').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
+}
+function viewWaiting(){
+  app.innerHTML=`<div class="center card">${logo()}<h1>Aguardando liberação</h1>
+  <p class="sub">${esc(S.profile?.name||'')}, seu primeiro acesso foi registrado. O suporte libera e escolhe o que você pode usar. Depois é só entrar com o mesmo nome e senha.</p>
+  <button class="ghost" style="width:100%" onclick="doLogout()">Voltar pro login</button></div>`;
+}
+async function enterDemo(){S.demo=true;S.profile={name:'Matheus',approved:true,is_support:true,tabs:TABS.map(t=>t[0])};await loadAll();startSync();render()}
+async function doLogin(){
+  S.err='';S.msg='';const name=$('#lg-name').value.trim(),pass=$('#lg-pass').value;
+  if(!name||!pass){S.err='Preencha nome e senha.';return render()}
+  const {data,error}=await sb.auth.signInWithPassword({email:emailOf(name),password:pass});
+  if(error){S.err='Nome ou senha não conferem.';return render()}
+  S.user=data.user;await loadProfile();
+}
+async function doFirstAccess(){
+  S.err='';S.msg='';const name=$('#lg-name').value.trim(),pass=$('#lg-pass').value;
+  if(!name||pass.length<6){S.err='Informe seu nome e uma senha de pelo menos 6 caracteres.';return render()}
+  const {data,error}=await sb.auth.signUp({email:emailOf(name),password:pass});
+  if(error){S.err='Não deu pra registrar: '+error.message;return render()}
+  if(data.user){await sb.from('profiles').insert({id:data.user.id,name})}
+  S.msg='Primeiro acesso registrado. Aguarde o suporte liberar.';
+  if(data.session){S.user=data.user;await loadProfile()}else render();
+}
+async function loadProfile(){
+  const {data}=await sb.from('profiles').select('*').eq('id',S.user.id).single();
+  S.profile=data||null;
+  if(S.profile&&S.profile.approved){await loadAll();startSync();
+    const allowed=TABS.map(t=>t[0]).filter(canTab);if(!allowed.includes(S.tab))S.tab=allowed[0]||'comandas';}
+  render();
+}
+async function doLogout(){if(sb)await sb.auth.signOut();S.user=null;S.profile=null;S.demo=false;clearInterval(pollTimer);render()}
+function canTab(t){return !!S.profile&&S.profile.approved&&(S.profile.is_support||(S.profile.tabs||[]).includes(t))}
+/* ---------- tela do cliente (QR da mesa, travada) ---------- */
+function menuHtml(withQty){
+  const cats=[...new Set(S.menu.filter(m=>m.active).map(m=>m.category))];
+  return cats.map(cat=>`<h3>${esc(cat)}</h3>`+S.menu.filter(m=>m.active&&m.category===cat).map(m=>{
+    const q=S.cart[m.id]?.qty||0;
+    return `<div class="item"><div style="flex:1"><b>${esc(m.name)}</b><div class="price">${money(m.price)}</div></div>
+    ${withQty?`<div class="qty"><button class="ghost" onclick="chgQty('${m.id}',-1)">−</button><b>${q}</b><button onclick="chgQty('${m.id}',1)">+</button></div>`:''}</div>`}).join('')).join('');
+}
+function chgQty(id,d){const m=S.menu.find(x=>x.id===id);if(!m)return;
+  S.cart[id]=S.cart[id]||{name:m.name,price:Number(m.price),qty:0};
+  S.cart[id].qty=Math.max(0,S.cart[id].qty+d);render()}
+function viewClient(){
+  const items=cartItems(),total=itemsTotal(items);
+  app.innerHTML=`<div style="max-width:640px;margin:0 auto">
+  <div style="text-align:center">${logo()}<h1 style="margin:14px 0 2px">Marques <span style="color:var(--org)">Na Brasa</span></h1>
+  <span class="badge">Mesa ${String(CLIENT_TABLE).padStart(2,'0')} · travada pelo QR</span></div>
+  ${S.err?`<div class="err">${esc(S.err)}</div>`:''}${S.msg?`<div class="okbox">${esc(S.msg)}</div>`:''}
+  <div class="card" style="margin-top:16px"><label>Seu nome</label>
+  <input id="cl-name" placeholder="Ex.: João" value="${esc(S.clientName)}" oninput="S.clientName=this.value">
+  ${menuHtml(true)}
+  <div class="row" style="margin-top:16px"><div class="total">Total <em>${money(total)}</em></div>
+  <button class="fix" onclick="sendClientOrder()" ${items.length?'':'disabled style="opacity:.45"'}>Enviar pedido pra casa</button></div>
+  <div class="row" style="margin-top:10px"><button class="ghost" onclick="sendClientSignal('garcom')">Chamar garçom</button>
+  <button class="ghost" onclick="sendClientSignal('conta')">Pedir a conta</button></div>
+  <p class="mut">O pedido cai na casa aguardando aceite. A mesa é a do QR escaneado — não dá pra trocar.</p></div></div>`;
+}
+async function sendClientOrder(){
+  S.err='';S.msg='';const name=(S.clientName||'').trim();
+  if(!name){S.err='Informe seu nome pra casa saber de quem é o pedido.';return render()}
+  const items=cartItems();if(!items.length)return;
+  if(!OFFICIAL){S.err='Sistema ainda não ligado ao banco oficial — pedido não enviado.';return render()}
+  const {error}=await sb.rpc('submit_table_request',{p_table:CLIENT_TABLE,p_code:CLIENT_CODE,p_name:name,p_type:'pedido',p_items:items});
+  if(error){S.err='Não deu pra enviar: '+error.message;return render()}
+  S.cart={};S.msg='Pedido enviado! A casa já recebeu e vai aceitar na comanda da Mesa '+String(CLIENT_TABLE).padStart(2,'0')+'.';render();
+}
+async function sendClientSignal(type){
+  S.err='';S.msg='';
+  if(!OFFICIAL){S.err='Sistema ainda não ligado ao banco oficial.';return render()}
+  const {error}=await sb.rpc('submit_table_request',{p_table:CLIENT_TABLE,p_code:CLIENT_CODE,p_name:(S.clientName||'').trim(),p_type:type,p_items:[]});
+  if(error){S.err='Não deu: '+error.message;return render()}
+  S.msg=type==='garcom'?'Garçom chamado!':'Conta pedida! A casa já foi avisada.';render();
+}
+/* ---------- casa ---------- */
+function shell(inner){
+  const pending=S.requests.length;
+  app.innerHTML=`<div class="top">${logo()}<div><h1>CASA · MARQUES <em>NA BRASA</em></h1>
+  <div class="mut">${esc(S.profile.name)}${S.demo?' · DEMONSTRAÇÃO (não sincroniza)':''}</div></div>
+  <div class="sp"></div><button class="ghost small" onclick="doLogout()">Sair</button></div>
+  ${S.err?`<div class="err">${esc(S.err)}</div>`:''}${S.msg?`<div class="okbox">${esc(S.msg)}</div>`:''}
+  <div class="tabs no-print">${TABS.filter(t=>canTab(t[0])).map(t=>
+    `<button class="${S.tab===t[0]?'on':''}" onclick="S.tab='${t[0]}';S.msg='';S.err='';render()">${t[1]}${t[0]==='comandas'&&pending?' ('+pending+')':''}</button>`).join('')}</div>
+  ${inner}`;
+}
+function viewComandas(){
+  const open=S.orders.filter(o=>o.status==='aberta');
+  const busy=new Set(open.map(o=>o.table_no));
+  let h=`<h2>Comandas</h2>`;
+  if(S.requests.length)h+=`<div class="card" style="margin-bottom:14px"><h2>Chegou do celular</h2>`+
+    S.requests.map(r=>`<div class="item"><div style="flex:1"><b>Mesa ${String(r.table_no).padStart(2,'0')}${r.customer_name?' · '+esc(r.customer_name):''}</b>
+    <span class="badge ${r.type==='pedido'?'':'alert'}">${r.type==='pedido'?'Pedido':r.type==='garcom'?'Chamou garçom':'Pediu a conta'}</span>
+    ${r.type==='pedido'?`<div class="mut">${(r.items||[]).map(i=>i.qty+'× '+esc(i.name)).join(', ')} · <b>${money(itemsTotal(r.items))}</b></div>`:''}</div>
+    ${r.type==='pedido'?`<button class="small" onclick="acceptRequest('${r.id}')">Aceitar na comanda</button>
+    <button class="ghost small" onclick="resolveRequest('${r.id}','recusado')">Recusar</button>`
+    :`<button class="small" onclick="resolveRequest('${r.id}','atendido')">Atendido</button>`}</div>`).join('')+`</div>`;
+  h+=`<div class="card" style="margin-bottom:14px"><h2>Lançar mesa manual (garçom / cardápio físico)</h2>
+  <div class="grid2">${Array.from({length:10},(_,i)=>i+1).map(n=>
+    `<button class="${busy.has(n)?'':'ghost'}" onclick="openTable(${n})">Mesa ${String(n).padStart(2,'0')}<br><small>${busy.has(n)?'comanda aberta':'livre'}</small></button>`).join('')}</div></div>`;
+  const sel=S.orders.find(o=>o.id===S.selOrder&&o.status==='aberta');
+  if(sel)h+=orderEditor(sel);
+  h+=`<div class="grid">`+(open.length?open.map(o=>`<div class="card mesa">
+    <div class="num">MESA <em>${String(o.table_no).padStart(2,'0')}</em></div>
+    <div class="mut">${esc(o.customer_name||'sem nome')}</div>
+    <div class="mut">${(o.items||[]).map(i=>i.qty+'× '+esc(i.name)).join(', ')||'sem itens ainda'}</div>
+    <div class="total">${money(o.total)}</div>
+    <div class="row" style="margin-top:10px"><button class="ghost small" onclick="S.selOrder='${o.id}';render()">Lançar itens</button>
+    <button class="small" onclick="closeOrder('${o.id}')">Fechar conta</button></div></div>`).join('')
+    :`<div class="card">Nenhuma comanda aberta. Lance uma mesa acima ou aguarde pedido pelo QR.</div>`)+`</div>`;
+  return h;
+}
+function orderEditor(o){
+  return `<div class="card" style="margin-bottom:14px"><h2>Mesa ${String(o.table_no).padStart(2,'0')} · ${esc(o.customer_name||'')}</h2>
+  ${(o.items||[]).map((i,ix)=>`<div class="item"><div style="flex:1"><b>${i.qty}× ${esc(i.name)}</b></div>
+    <span class="price">${money(i.price*i.qty)}</span>
+    <button class="ghost small" onclick="orderQty('${o.id}',${ix},-1)">−</button>
+    <button class="ghost small" onclick="orderQty('${o.id}',${ix},1)">+</button></div>`).join('')||'<p class="mut">Sem itens.</p>'}
+  <h3>Adicionar do cardápio</h3><div class="grid2">${S.menu.filter(m=>m.active).map(m=>
+    `<button class="ghost small" onclick="orderAdd('${o.id}','${m.id}')">${esc(m.name)}<br>${money(m.price)}</button>`).join('')}</div>
+  <div class="row" style="margin-top:14px"><div class="total">Total <em>${money(o.total)}</em></div>
+  <button class="ghost fix" onclick="S.selOrder=null;render()">Voltar</button></div></div>`;
+}
+async function saveOrder(o){
+  o.total=itemsTotal(o.items);
+  if(S.demo){demoSave();return render()}
+  await sb.from('orders').update({items:o.items,total:o.total,customer_name:o.customer_name}).eq('id',o.id);
+  await loadAll();render();
+}
+async function openTable(n){
+  let o=S.orders.find(x=>x.table_no===n&&x.status==='aberta');
+  if(!o){
+    if(S.demo){o={id:'o'+Date.now(),table_no:n,customer_name:'',status:'aberta',items:[],total:0,created_at:new Date().toISOString()};S.orders.unshift(o);demoSave()}
+    else{const {data}=await sb.from('orders').insert({table_no:n}).select().single();await loadAll();o=S.orders.find(x=>x.id===data?.id)}
+  }
+  S.selOrder=o?.id;render();
+}
+async function orderAdd(oid,mid){const o=S.orders.find(x=>x.id===oid),m=S.menu.find(x=>x.id===mid);if(!o||!m)return;
+  const ex=o.items.find(i=>i.name===m.name);
+  if(ex)ex.qty++;else o.items.push({name:m.name,price:Number(m.price),qty:1});
+  await saveOrder(o)}
+async function orderQty(oid,ix,d){const o=S.orders.find(x=>x.id===oid);if(!o)return;
+  o.items[ix].qty+=d;if(o.items[ix].qty<=0)o.items.splice(ix,1);await saveOrder(o)}
+async function closeOrder(oid){
+  const pay=prompt('Fechar conta — forma de pagamento? (Pix, Cartão, Dinheiro)','Pix');if(pay===null)return;
+  if(S.demo){const o=S.orders.find(x=>x.id===oid);o.status='fechada';o.payment_method=pay;o.closed_at=new Date().toISOString();demoSave()}
+  else await sb.from('orders').update({status:'fechada',payment_method:pay,closed_at:new Date().toISOString()}).eq('id',oid);
+  S.selOrder=null;S.msg='Conta fechada.';if(!S.demo)await loadAll();render();
+}
+async function acceptRequest(rid){
+  const r=S.requests.find(x=>x.id===rid);if(!r)return;
+  let o=S.orders.find(x=>x.table_no===r.table_no&&x.status==='aberta');
+  if(S.demo){
+    if(!o){o={id:'o'+Date.now(),table_no:r.table_no,customer_name:r.customer_name,status:'aberta',items:[],total:0};S.orders.unshift(o)}
+    (r.items||[]).forEach(i=>{const ex=o.items.find(x=>x.name===i.name);if(ex)ex.qty+=i.qty;else o.items.push({...i})});
+    o.total=itemsTotal(o.items);if(r.customer_name)o.customer_name=r.customer_name;
+    S.requests=S.requests.filter(x=>x.id!==rid);demoSave();
+  }else{
+    if(!o){const {data}=await sb.from('orders').insert({table_no:r.table_no,customer_name:r.customer_name}).select().single();o=data}
+    const items=[...(o.items||[])];
+    (r.items||[]).forEach(i=>{const ex=items.find(x=>x.name===i.name);if(ex)ex.qty+=i.qty;else items.push({...i})});
+    await sb.from('orders').update({items,total:itemsTotal(items),customer_name:r.customer_name||o.customer_name}).eq('id',o.id);
+    await sb.from('table_requests').update({status:'aceito'}).eq('id',rid);
+    await loadAll();
+  }
+  S.msg='Pedido da Mesa '+String(r.table_no).padStart(2,'0')+' aceito na comanda.';render();
+}
+async function resolveRequest(rid,status){
+  if(S.demo){S.requests=S.requests.filter(x=>x.id!==rid);demoSave()}
+  else{await sb.from('table_requests').update({status}).eq('id',rid);await loadAll()}
+  render();
+}
+/* ---------- mesas QR / itens / caixa / acesso ---------- */
+function tableUrl(n){return location.origin+location.pathname+'?mesa='+n+'&codigo='+encodeURIComponent(S.codes[n]||'')}
+function viewMesas(){
+  const missing=Array.from({length:10},(_,i)=>i+1).filter(n=>!S.codes[n]);
+  return `<h2>Mesas QR</h2>
+  <div class="banner no-print">Cada plaquinha tem código secreto próprio: escaneou a Mesa 03, abre só a Mesa 03, sem seletor. Trocar o número no link sem o código = pedido recusado pelo banco.</div>
+  ${missing.length?`<div class="card no-print" style="margin-bottom:14px"><b>Faltam códigos das mesas: ${missing.join(', ')}</b>
+    <p class="mut">Gere uma vez e imprima as plaquinhas. Gerar de novo invalida as plaquinhas antigas daquela mesa.</p>
+    <button onclick="genCodes()">Gerar códigos das mesas</button></div>`:''}
+  <div class="row no-print" style="margin-bottom:14px"><button class="ghost fix" onclick="window.print()">Imprimir plaquinhas</button></div>
+  <div class="grid">${Array.from({length:10},(_,i)=>i+1).map(n=>`<div class="card mesa">
+    ${logo()}<div class="num">MESA <em>${String(n).padStart(2,'0')}</em></div>
+    ${S.codes[n]?`<div class="qr" id="qr-${n}"></div><div class="mut">Aponte a câmera e faça seu pedido</div>
+    <div class="no-print" style="margin-top:10px"><a href="${tableUrl(n)}" target="_blank" rel="noopener">Abrir como cliente · Mesa ${String(n).padStart(2,'0')}</a></div>`
+    :'<p class="mut">sem código ainda</p>'}
+  </div>`).join('')}</div>`;
+}
+function drawQrs(){for(let n=1;n<=10;n++){const el=document.getElementById('qr-'+n);
+  if(el&&S.codes[n]){el.innerHTML='';new QRCode(el,{text:tableUrl(n),width:180,height:180})}}}
+async function genCodes(){
+  const rows=[];
+  for(let n=1;n<=10;n++)if(!S.codes[n])rows.push({table_no:n,code:Math.random().toString(36).slice(2,8)+Math.random().toString(36).slice(2,8)});
+  if(S.demo){rows.forEach(r=>S.codes[r.table_no]=r.code);demoSave()}
+  else{await sb.from('table_codes').upsert(rows);await loadAll()}
+  S.msg='Códigos gerados. Imprima as plaquinhas.';render();
+}
+function viewItens(){
+  return `<h2>Itens do cardápio</h2><div class="card">
+  <div class="row"><input id="it-name" placeholder="Nome do item"><input id="it-cat" placeholder="Categoria">
+  <input id="it-price" type="number" step="0.50" min="0" placeholder="Preço">
+  <button class="fix" onclick="addItem()">+ Adicionar</button></div>
+  ${S.menu.map(m=>`<div class="item"><div style="flex:1"><b>${esc(m.name)}</b><div class="mut">${esc(m.category)}${m.active?'':' · inativo'}</div></div>
+    <span class="price">${money(m.price)}</span>
+    <button class="ghost small" onclick="toggleItem('${m.id}')">${m.active?'Desativar':'Ativar'}</button></div>`).join('')}</div>`;
+}
+async function addItem(){
+  const name=$('#it-name').value.trim(),category=$('#it-cat').value.trim()||'Variedades',price=parseFloat($('#it-price').value);
+  if(!name||isNaN(price)){S.err='Informe nome e preço.';return render()}
+  if(S.demo){S.menu.push({id:'m'+Date.now(),name,category,price,active:true});demoSave()}
+  else{await sb.from('menu_items').insert({name,category,price});await loadAll()}
+  render();
+}
+async function toggleItem(id){const m=S.menu.find(x=>x.id===id);if(!m)return;
+  if(S.demo){m.active=!m.active;demoSave()}
+  else{await sb.from('menu_items').update({active:!m.active}).eq('id',id);await loadAll()}
+  render();}
+function viewCaixa(){
+  const today=new Date().toISOString().slice(0,10);
+  const closed=S.orders.filter(o=>o.status==='fechada');
+  const inToday=closed.filter(o=>(o.closed_at||'').slice(0,10)===today).reduce((a,o)=>a+Number(o.total),0);
+  const outToday=S.expenses.filter(e=>e.expense_date===today).reduce((a,e)=>a+Number(e.amount),0);
+  const weekAgo=new Date(Date.now()-6*864e5).toISOString().slice(0,10);
+  const inWeek=closed.filter(o=>(o.closed_at||'').slice(0,10)>=weekAgo).reduce((a,o)=>a+Number(o.total),0);
+  const outWeek=S.expenses.filter(e=>e.expense_date>=weekAgo).reduce((a,e)=>a+Number(e.amount),0);
+  const month=today.slice(0,7);
+  const inMonth=closed.filter(o=>(o.closed_at||'').slice(0,7)===month).reduce((a,o)=>a+Number(o.total),0);
+  const outMonth=S.expenses.filter(e=>e.expense_date.slice(0,7)===month).reduce((a,e)=>a+Number(e.amount),0);
+  const bal=(i,o)=>`<div class="card mesa"><div class="mut">Entradas</div><div class="total">${money(i)}</div>
+    <div class="mut">Saídas ${money(o)}</div><div class="total">Saldo <em>${money(i-o)}</em></div></div>`;
+  return `<h2>Caixa — saídas e balanço</h2>
+  <div class="grid" style="margin-bottom:14px">
+    <div>${'<div class="mut" style="text-align:center">Hoje</div>'}${bal(inToday,outToday)}</div>
+    <div><div class="mut" style="text-align:center">Semana</div>${bal(inWeek,outWeek)}</div>
+    <div><div class="mut" style="text-align:center">Mês</div>${bal(inMonth,outMonth)}</div></div>
+  <div class="card"><h2>Lançar saída</h2><div class="row">
+    <input id="ex-desc" placeholder="Descrição (ex.: gasolina)"><input id="ex-amt" type="number" step="0.01" min="0" placeholder="Valor">
+    <select id="ex-cat"><option>Carro/transporte</option><option>Mercado/insumos</option><option>Funcionários</option><option>Aluguel/contas</option><option>Outros</option></select>
+    <button class="fix" onclick="addExpense()">Lançar</button></div>
+  ${S.expenses.map(e=>`<div class="item"><div style="flex:1"><b>${esc(e.description)}</b>
+    <div class="mut">${esc(e.category)} · ${e.expense_date.split('-').reverse().join('/')}</div></div>
+    <span class="price">− ${money(e.amount)}</span>
+    <button class="ghost small" onclick="delExpense('${e.id}')">Excluir</button></div>`).join('')||'<p class="mut">Nenhuma saída lançada.</p>'}</div>`;
+}
+async function addExpense(){
+  const description=$('#ex-desc').value.trim(),amount=parseFloat($('#ex-amt').value),category=$('#ex-cat').value;
+  if(!description||isNaN(amount)){S.err='Informe descrição e valor da saída.';return render()}
+  if(S.demo){S.expenses.unshift({id:'e'+Date.now(),description,amount,category,expense_date:new Date().toISOString().slice(0,10)});demoSave()}
+  else{await sb.from('expenses').insert({description,amount,category});await loadAll()}
+  render();
+}
+async function delExpense(id){
+  if(S.demo){S.expenses=S.expenses.filter(e=>e.id!==id);demoSave()}
+  else{await sb.from('expenses').delete().eq('id',id);await loadAll()}
+  render();
+}
+function viewAcesso(){
+  if(!S.profile.is_support)return `<div class="card">Só o suporte libera acessos e escolhe as abas de cada pessoa.</div>`;
+  return `<h2>Acesso</h2><p class="mut">Cada pessoa entra com nome e senha, e só aparecem as abas liberadas pra ela. Quem pede primeiro acesso cai aqui aguardando.</p>
+  <div class="grid">${S.profiles.map(p=>`<div class="card">
+    <b>${esc(p.name)}</b> ${p.is_support?'<span class="badge ok">suporte</span>':p.approved?'<span class="badge ok">liberado</span>':'<span class="badge alert">aguardando liberação</span>'}
+    <div class="chk">${TABS.map(t=>`<label><input type="checkbox" id="tab-${p.id}-${t[0]}" ${(p.tabs||[]).includes(t[0])||p.is_support?'checked':''} ${p.is_support?'disabled':''}> ${t[1]}</label>`).join('')}</div>
+    ${p.is_support?'':`<div class="row"><button class="small" onclick="saveAccess('${p.id}',true)">Liberar com estas abas</button>
+    <button class="ghost small" onclick="saveAccess('${p.id}',false)">Bloquear</button></div>`}
+  </div>`).join('')||'<div class="card">Nenhum acesso ainda.</div>'}</div>`;
+}
+async function saveAccess(id,approved){
+  const tabs=TABS.map(t=>t[0]).filter(t=>document.getElementById('tab-'+id+'-'+t)?.checked);
+  if(S.demo){const p=S.profiles.find(x=>x.id===id);p.approved=approved;p.tabs=tabs;demoSave()}
+  else{await sb.from('profiles').update({approved,tabs}).eq('id',id);await loadAll()}
+  S.msg=approved?'Acesso liberado com as abas escolhidas.':'Acesso bloqueado.';render();
+}
+/* ---------- início ---------- */
+function render(){
+  if(CLIENT_TABLE){viewClient();return}
+  if(!OFFICIAL&&!S.demo){viewSetup();return}
+  if(!S.profile){viewLogin();return}
+  if(!S.profile.approved){viewWaiting();return}
+  if(!canTab(S.tab))S.tab=TABS.map(t=>t[0]).find(canTab)||'comandas';
+  const views={comandas:viewComandas,mesas:viewMesas,itens:viewItens,caixa:viewCaixa,acesso:viewAcesso};
+  shell(views[S.tab]());
+  if(S.tab==='mesas')drawQrs();
+}
+(async()=>{
+  if(CLIENT_TABLE){await loadMenuPublic();render();return}
+  if(OFFICIAL){
+    const {data}=await sb.auth.getSession();
+    if(data.session){S.user=data.session.user;await loadProfile();return}
+  }
+  render();
+})();
+</script>
+</body></html>
