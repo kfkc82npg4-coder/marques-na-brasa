@@ -50,12 +50,12 @@ h2{margin:4px 0 14px}h3{margin:18px 0 6px;color:var(--org2)}
 @media print{body{background:#fff;color:#000}.no-print{display:none!important}.card{box-shadow:none;border-color:#ccc;background:#fff;color:#000}.mesa{break-inside:avoid}}
 </style></head><body>
 <div id="app" class="wrap"></div>
-<div class="foot no-print">Desenvolvido por <b>EM Desenvolvimento</b> · v1.4.0</div>
+<div class="foot no-print">Desenvolvido por <b>EM Desenvolvimento</b> · v1.5.0</div>
 <script>
 const $=s=>document.querySelector(s), app=$('#app');
 const money=v=>'R$ '+Number(v||0).toFixed(2).replace('.',',');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const TABS=[['comandas','Comandas'],['mesas','Mesas QR'],['itens','Itens'],['caixa','Caixa'],['acesso','Acesso']];
+const TABS=[['comandas','Comandas'],['mesas','Mesas QR'],['itens','Itens'],['estoque','Estoque'],['caixa','Caixa'],['acesso','Acesso']];
 const MENU_SEED=[["Fraldinha com queijo","Espetos Premium",15],["Medalhão de frango","Espetos Premium",13],["Medalhão de batata com catupiry","Espetos Premium",13],["Medalhão de queijo coalho","Espetos Premium",15],["Medalhão de tilápia","Espetos Premium",15],["Medalhão de coração de frango","Espetos Premium",15],["Linguiça gourmet","Espetos Premium",12],["Picanha Angus","Espetos Premium",18],["Kafta com queijo","Espetos Premium",13],["Carne com legumes","Espetos Premium",12],["Panceta c/ abacaxi","Espetos Premium",13],["Tulipa","Espetos Premium",13],["Carne","Espetos Comuns",10],["Frango","Espetos Comuns",9],["Linguiça toscana","Espetos Comuns",10],["Kafta","Espetos Comuns",10],["Panceta","Espetos Comuns",10],["Coração de frango","Espetos Comuns",12],["Medalhão de batata","Espetos Comuns",10],["Pão de alho","Variedades",8],["Queijo coalho","Variedades",8],["Romeu e Julieta","Variedades",12],["Queijo coalho c/ doce de leite","Variedades",12],["Coca-Cola 350ml","Bebidas",7.5],["Guaraná Antarctica 350ml","Bebidas",6],["Del Valle 310ml","Bebidas",6.5],["Água s/ gás","Bebidas",4.5],["Água c/ gás","Bebidas",5],["Heineken long neck","Bebidas Alcoólicas",12],["Original lata","Bebidas Alcoólicas",7.5],["Skol lata","Bebidas Alcoólicas",6],["Ice","Bebidas Alcoólicas",10],["Vodka com energético","Drinks",25],["Campari c/ suco de laranja","Drinks",15]];
 const cfg=window.MARQUES_CONFIG||{};
 const OFFICIAL=!!(cfg.SUPABASE_URL&&cfg.SUPABASE_ANON_KEY);
@@ -87,7 +87,7 @@ function loyaltyStats(){
 function demoLoad(){
   const d=JSON.parse(localStorage.getItem('marques-demo')||'null');
   if(d)return d;
-  return {menu:MENU_SEED.map((m,i)=>({id:'m'+i,name:m[0],category:m[1],price:m[2],active:true})),
+  return {menu:MENU_SEED.map((m,i)=>({id:'m'+i,name:m[0],category:m[1],price:m[2],active:true,stock:10})),
     orders:[],requests:[],expenses:[],redemptions:[],codes:{},profiles:[{id:'demo',name:'Matheus',approved:true,is_support:true,tabs:TABS.map(t=>t[0])}]};
 }
 function demoSave(){if(S.demo)localStorage.setItem('marques-demo',JSON.stringify({menu:S.menu,orders:S.orders,requests:S.requests,expenses:S.expenses,redemptions:S.redemptions||[],codes:S.codes,profiles:S.profiles}))}
@@ -106,7 +106,7 @@ async function loadAll(){
   S.codes={};(codes.data||[]).forEach(c=>S.codes[c.table_no]=c.code);
 }
 async function loadMenuPublic(){
-  if(!OFFICIAL){S.menu=MENU_SEED.map((m,i)=>({id:'m'+i,name:m[0],category:m[1],price:m[2],active:true}));return}
+  if(!OFFICIAL){S.menu=MENU_SEED.map((m,i)=>({id:'m'+i,name:m[0],category:m[1],price:m[2],active:true,stock:10}));return}
   const {data}=await sb.from('menu_items').select('*').eq('active',true).order('category').order('name');
   S.menu=data||[];
 }
@@ -170,7 +170,7 @@ async function doLogout(){if(sb)await sb.auth.signOut();S.user=null;S.profile=nu
 function canTab(t){return !!S.profile&&S.profile.approved&&(S.profile.is_support||(S.profile.tabs||[]).includes(t))}
 /* ---------- tela do cliente (QR da mesa, travada) ---------- */
 function menuHtml(withQty){
-  const cats=[...new Set(S.menu.filter(m=>m.active).map(m=>m.category))];
+  const cats=[...new Set(S.menu.filter(m=>m.active&&(m.stock==null||m.stock>0)).map(m=>m.category))];
   return cats.map(cat=>`<h3 id="cat-${esc(cat).replace(/[^a-zA-Z0-9]+/g,'-')}">${esc(cat)}</h3>`+S.menu.filter(m=>m.active&&m.category===cat).map(m=>{
     const q=S.cart[m.id]?.qty||0;
     return `<div class="item"><div style="flex:1"><b>${esc(m.name)}</b><div class="price">${money(m.price)}</div></div>
@@ -178,10 +178,10 @@ function menuHtml(withQty){
 }
 function chgQty(id,d){const m=S.menu.find(x=>x.id===id);if(!m)return;
   S.cart[id]=S.cart[id]||{name:m.name,price:Number(m.price),qty:0};
-  S.cart[id].qty=Math.max(0,S.cart[id].qty+d);render()}
+  S.cart[id].qty=Math.max(0,S.cart[id].qty+d);if(m.stock!=null)S.cart[id].qty=Math.min(S.cart[id].qty,m.stock);render()}
 function viewClient(){
   const items=cartItems(),total=itemsTotal(items);
-  const cats=[...new Set(S.menu.filter(m=>m.active).map(m=>m.category))];
+  const cats=[...new Set(S.menu.filter(m=>m.active&&(m.stock==null||m.stock>0)).map(m=>m.category))];
   app.innerHTML=`<div style="max-width:640px;margin:0 auto">
   <div class="hero">${logo()}<h1>Marques <span style="color:var(--org)">Na Brasa</span></h1>
   <span class="badge">Mesa ${String(CLIENT_TABLE).padStart(2,'0')} · travada pelo QR</span></div>
@@ -261,7 +261,7 @@ function orderEditor(o){
     <span class="price">${money(i.price*i.qty)}</span>
     <button class="ghost small" onclick="orderQty('${o.id}',${ix},-1)">−</button>
     <button class="ghost small" onclick="orderQty('${o.id}',${ix},1)">+</button></div>`).join('')||'<p class="mut">Sem itens.</p>'}
-  <h3>Adicionar do cardápio</h3><div class="grid2">${S.menu.filter(m=>m.active).map(m=>
+  <h3>Adicionar do cardápio</h3><div class="grid2">${S.menu.filter(m=>m.active&&(m.stock==null||m.stock>0)).map(m=>
     `<button class="ghost small" onclick="orderAdd('${o.id}','${m.id}')">${esc(m.name)}<br>${money(m.price)}</button>`).join('')}</div>
   <div class="row" style="margin-top:14px"><div class="total">Total <em>${money(o.total)}</em></div>
   <button class="ghost fix" onclick="S.selOrder=null;render()">Voltar</button></div></div>`;
@@ -282,10 +282,10 @@ async function openTable(n){
 }
 async function orderAdd(oid,mid){const o=S.orders.find(x=>x.id===oid),m=S.menu.find(x=>x.id===mid);if(!o||!m)return;
   const ex=o.items.find(i=>i.name===m.name);
-  if(ex)ex.qty++;else o.items.push({name:m.name,price:Number(m.price),qty:1});
+  if(ex)ex.qty++;else o.items.push({name:m.name,price:Number(m.price),qty:1});await adjustStock([{name:m.name,qty:1}],-1);
   await saveOrder(o)}
 async function orderQty(oid,ix,d){const o=S.orders.find(x=>x.id===oid);if(!o)return;
-  o.items[ix].qty+=d;if(o.items[ix].qty<=0)o.items.splice(ix,1);await saveOrder(o)}
+  const it=o.items[ix];o.items[ix].qty+=d;if(o.items[ix].qty<=0)o.items.splice(ix,1);await adjustStock([{name:it.name,qty:1}],d>0?-1:1);await saveOrder(o)}
 async function closeOrder(oid){
   const pay=prompt('Fechar conta — forma de pagamento? (Pix, Cartão, Dinheiro)','Pix');if(pay===null)return;
   if(S.demo){const o=S.orders.find(x=>x.id===oid);o.status='fechada';o.payment_method=pay;o.closed_at=new Date().toISOString();demoSave()}
@@ -299,13 +299,13 @@ async function acceptRequest(rid){
     if(!o){o={id:'o'+Date.now(),table_no:r.table_no,customer_name:r.customer_name,customer_phone:r.customer_phone||'',status:'aberta',items:[],total:0};S.orders.unshift(o)}
     (r.items||[]).forEach(i=>{const ex=o.items.find(x=>x.name===i.name);if(ex)ex.qty+=i.qty;else o.items.push({...i})});
     o.total=itemsTotal(o.items);if(r.customer_name)o.customer_name=r.customer_name;if(r.customer_phone)o.customer_phone=r.customer_phone;
-    S.requests=S.requests.filter(x=>x.id!==rid);demoSave();
+    S.requests=S.requests.filter(x=>x.id!==rid);await adjustStock(r.items,-1);demoSave();
   }else{
     if(!o){const {data}=await sb.from('orders').insert({table_no:r.table_no,customer_name:r.customer_name,customer_phone:r.customer_phone||''}).select().single();o=data}
     const items=[...(o.items||[])];
     (r.items||[]).forEach(i=>{const ex=items.find(x=>x.name===i.name);if(ex)ex.qty+=i.qty;else items.push({...i})});
     await sb.from('orders').update({items,total:itemsTotal(items),customer_name:r.customer_name||o.customer_name,customer_phone:r.customer_phone||o.customer_phone||''}).eq('id',o.id);
-    await sb.from('table_requests').update({status:'aceito',accepted_by_name:S.profile.name}).eq('id',rid);
+    await sb.from('table_requests').update({status:'aceito',accepted_by_name:S.profile.name}).eq('id',rid);await adjustStock(r.items,-1);
     await loadAll();
   }
   S.msg='Pedido da Mesa '+String(r.table_no).padStart(2,'0')+' aceito na comanda.';render();
@@ -344,7 +344,7 @@ async function genCodes(){
 function viewItens(){
   return `<h2>Itens do cardápio</h2><div class="card">
   <div class="row"><input id="it-name" placeholder="Nome do item"><input id="it-cat" placeholder="Categoria">
-  <input id="it-price" type="number" step="0.50" min="0" placeholder="Preço">
+  <input id="it-price" type="number" step="0.50" min="0" placeholder="Preço"><input id="it-stock" type="number" step="1" min="0" value="10" placeholder="Estoque">
   <button class="fix" onclick="addItem()">+ Adicionar</button></div>
   ${S.menu.map(m=>`<div class="item"><div style="flex:1"><b>${esc(m.name)}</b><div class="mut">${esc(m.category)}${m.active?'':' · inativo'}</div></div>
     <span class="price">${money(m.price)}</span>
@@ -354,14 +354,14 @@ async function addItem(){
   const name=$('#it-name').value.trim(),category=$('#it-cat').value.trim()||'Variedades',price=parseFloat($('#it-price').value);
   if(!name||isNaN(price)){S.err='Informe nome e preço.';return render()}
   if(S.demo){S.menu.push({id:'m'+Date.now(),name,category,price,active:true});demoSave()}
-  else{await sb.from('menu_items').insert({name,category,price});await loadAll()}
+  else{await sb.from('menu_items').insert({name,category,price,stock:parseInt($('#it-stock').value,10)||10});await loadAll()}
   render();
 }
 async function savePrice(id){const m=S.menu.find(x=>x.id===id);const v=Number(document.getElementById('price-'+id).value);if(!m||isNaN(v)||v<0){S.err='Preço inválido.';return render()}S.err='';if(S.demo){m.price=v;demoSave();S.msg='Preço atualizado: '+m.name+' '+money(v);return render()}const {error}=await sb.from('menu_items').update({price:v}).eq('id',id);if(error){S.err=error.message;return render()}S.msg='Preço atualizado: '+m.name+' '+money(v);await loadAll();render()} async function toggleItem(id){const m=S.menu.find(x=>x.id===id);if(!m)return;
   if(S.demo){m.active=!m.active;demoSave()}
   else{await sb.from('menu_items').update({active:!m.active}).eq('id',id);await loadAll()}
   render();}
-function viewCaixa(){
+async function adjustStock(items,delta){if(S.demo){(items||[]).forEach(i=>{const m=S.menu.find(x=>x.name===i.name);if(m&&m.stock!=null)m.stock=Math.max(0,m.stock+delta*(i.qty||0))});demoSave();return}await sb.rpc('adjust_stock',{p_items:items,p_delta:delta})} function viewEstoque(){return `<h2>Estoque</h2><p class="mut">Estoque 0 sai automaticamente do cardápio do cliente e da comanda. Vazio = ilimitado. Baixa automática ao aceitar pedido/lançar na comanda; volta ao tirar item da comanda.</p><div class="card">${S.menu.map(m=>`<div class="item"><div style="flex:1"><b>${esc(m.name)}</b><div class="trace">${esc(m.category)} · ${money(m.price)} · ${m.stock==null?'ilimitado':m.stock>0?'disponível':'indisponível'}${m.stock!=null&&m.stock>0&&m.stock<=5?' · estoque baixo':''}</div></div><input id="stock-${m.id}" type="number" step="1" min="0" value="${m.stock??''}" placeholder="Ilimitado" style="width:110px;padding:7px 9px" aria-label="Estoque de ${esc(m.name)}"><button class="small" onclick="saveStock('${m.id}')">Salvar estoque</button></div>`).join('')}</div>`} async function saveStock(id){const m=S.menu.find(x=>x.id===id);const raw=document.getElementById('stock-'+id).value.trim();const v=raw===''?null:parseInt(raw,10);if(!m||(v!==null&&(isNaN(v)||v<0))){S.err='Estoque inválido.';return render()}S.err='';if(S.demo){m.stock=v;demoSave();S.msg='Estoque atualizado: '+m.name+' '+(v==null?'ilimitado':v);return render()}const {error}=await sb.from('menu_items').update({stock:v}).eq('id',id);if(error){S.err=error.message;return render()}S.msg='Estoque atualizado: '+m.name+' '+(v==null?'ilimitado':v);await loadAll();render()} function viewCaixa(){
   const today=new Date().toISOString().slice(0,10);
   const closed=S.orders.filter(o=>o.status==='fechada');
   const inToday=closed.filter(o=>(o.closed_at||'').slice(0,10)===today).reduce((a,o)=>a+Number(o.total),0);
@@ -435,7 +435,7 @@ function render(){
   if(!S.profile){viewLogin();return}
   if(!S.profile.approved){viewWaiting();return}
   if(!canTab(S.tab))S.tab=TABS.map(t=>t[0]).find(canTab)||'comandas';
-  const views={comandas:viewComandas,mesas:viewMesas,itens:viewItens,caixa:viewCaixa,acesso:viewAcesso};
+  const views={comandas:viewComandas,mesas:viewMesas,itens:viewItens,estoque:viewEstoque,caixa:viewCaixa,acesso:viewAcesso};
   shell(views[S.tab]());
   if(S.tab==='mesas')drawQrs();
 }
