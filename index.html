@@ -2,7 +2,7 @@
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Marques Na Brasa — Sistema</title>
-<meta name="description" content="Comandas, QR nas mesas, caixa e acessos do Marques Na Brasa.">
+<meta name="description" content="Comandas, QR nas mesas, caixa e acessos do Marques Na Brasa."><link rel="icon" href="logo-marques.jpg"><meta name="theme-color" content="#120d0a">
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
@@ -14,12 +14,12 @@ button.ghost{background:#33241a;color:var(--txt);border:1px solid var(--line)}bu
 input,select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:#160f0b;color:var(--txt);font-size:16px}
 label{font-size:13px;color:var(--mut);display:block;margin:12px 0 5px}
 .wrap{max-width:1180px;margin:0 auto;padding:18px}
-.logo{width:118px;height:118px;border-radius:50%;margin:0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:2px solid var(--org);background:radial-gradient(circle at 50% 35%,#5a2c08,#180f08 70%);box-shadow:0 0 34px #ff7a1a55}
-.logo b{font-size:21px;letter-spacing:1px}.logo span{color:var(--org2);font-weight:800;font-size:15px}.logo small{color:var(--mut);font-size:9px;letter-spacing:2px}
+.logo{width:132px;height:132px;border-radius:50%;margin:0 auto;display:block;object-fit:cover;border:2px solid var(--org);box-shadow:0 0 0 6px #ff7a1a18,0 18px 44px #000a,0 0 38px #ff7a1a55;background:#000}
+
 .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:0 14px 40px #0008}
 .center{max-width:430px;margin:5vh auto}.center h1{text-align:center;margin:16px 0 4px}.sub{text-align:center;color:var(--mut);margin:0 0 8px}
 .foot{text-align:center;color:var(--mut);font-size:13px;padding:22px}.foot b{color:var(--org2)}
-.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.top .logo{width:62px;height:62px;margin:0}.top .logo b{font-size:12px}.top .logo span{font-size:9px}.top .logo small{display:none}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.top .logo{width:64px;height:64px;margin:0}
 .top h1{margin:0;font-size:24px}.top h1 em{color:var(--org);font-style:normal}.sp{flex:1}
 .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tabs button{background:#2b1d13;color:var(--mut);border:1px solid var(--line)}
 .tabs button.on{background:linear-gradient(135deg,var(--org),var(--red));color:#fff;border-color:transparent}
@@ -40,6 +40,13 @@ h2{margin:4px 0 14px}h3{margin:18px 0 6px;color:var(--org2)}
 .total{font-size:22px;font-weight:900}.total em{color:var(--org);font-style:normal}
 .chk{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.chk label{display:flex;gap:6px;align-items:center;background:#2b1d13;border:1px solid var(--line);padding:8px 12px;border-radius:999px;margin:0;color:var(--txt)}
 .chk input{width:auto}
+
+.hero{text-align:center;padding:8px 0 2px}.hero h1{font-size:clamp(30px,8vw,44px);line-height:1.02;margin:16px 0 8px;letter-spacing:-.5px}.hero .badge{font-size:13px;padding:7px 14px}
+.catnav{display:flex;gap:8px;overflow-x:auto;padding:14px 2px 4px;scrollbar-width:none}.catnav::-webkit-scrollbar{display:none}.catnav a{white-space:nowrap;text-decoration:none;background:#2b1d13;border:1px solid var(--line);padding:9px 14px;border-radius:999px;font-weight:700;color:var(--txt)}
+.client-card{margin-top:14px;padding-bottom:96px}.client-card h3{scroll-margin-top:18px;font-size:20px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.client-card .item{padding:14px 2px}.client-card .item b{font-size:17px}.qty b{min-width:24px;text-align:center;font-size:17px}.qty button{width:42px;height:42px;touch-action:manipulation}
+.stickybar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:20;max-width:616px;margin:auto;background:#24160fee;border:1px solid #ff7a1a66;backdrop-filter:blur(14px);border-radius:18px;padding:12px;display:flex;align-items:center;gap:12px;box-shadow:0 18px 50px #000c}.stickybar .total{flex:1;font-size:19px}.stickybar button{white-space:nowrap}
+@media(max-width:640px){.wrap{padding:14px 12px 28px}.card{padding:17px 15px;border-radius:18px}.center{margin:2vh auto}.tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.tabs button{white-space:nowrap}.top h1{font-size:20px}.row>*{min-width:0}button{min-height:44px}.mesa .num{font-size:26px}}
 @media print{body{background:#fff;color:#000}.no-print{display:none!important}.card{box-shadow:none;border-color:#ccc;background:#fff;color:#000}.mesa{break-inside:avoid}}
 </style></head><body>
 <div id="app" class="wrap"></div>
@@ -57,7 +64,7 @@ const params=new URLSearchParams(location.search);
 const CLIENT_TABLE=params.get('mesa')?parseInt(params.get('mesa'),10):null;
 const CLIENT_CODE=params.get('codigo')||'';
 let S={user:null,profile:null,tab:'comandas',menu:[],orders:[],requests:[],expenses:[],profiles:[],codes:{},cart:{},clientName:'',msg:'',err:'',demo:false,selOrder:null};
-const logo=(cls='')=>`<div class="logo ${cls}"><b>MARQUES</b><span>NA BRASA</span><small>ESPETOS PREMIUM</small></div>`;
+const logo=(cls='')=>`<img class="logo ${cls}" src="logo-marques.jpg" alt="Marques Na Brasa — Espetos Premium">`;
 function emailOf(name){return name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'.')+'@marques.local'}
 function itemsTotal(items){return (items||[]).reduce((a,i)=>a+Number(i.price)*Number(i.qty),0)}
 function cartItems(){return Object.values(S.cart).filter(i=>i.qty>0)}
@@ -148,7 +155,7 @@ function canTab(t){return !!S.profile&&S.profile.approved&&(S.profile.is_support
 /* ---------- tela do cliente (QR da mesa, travada) ---------- */
 function menuHtml(withQty){
   const cats=[...new Set(S.menu.filter(m=>m.active).map(m=>m.category))];
-  return cats.map(cat=>`<h3>${esc(cat)}</h3>`+S.menu.filter(m=>m.active&&m.category===cat).map(m=>{
+  return cats.map(cat=>`<h3 id="cat-${esc(cat).replace(/[^a-zA-Z0-9]+/g,'-')}">${esc(cat)}</h3>`+S.menu.filter(m=>m.active&&m.category===cat).map(m=>{
     const q=S.cart[m.id]?.qty||0;
     return `<div class="item"><div style="flex:1"><b>${esc(m.name)}</b><div class="price">${money(m.price)}</div></div>
     ${withQty?`<div class="qty"><button class="ghost" onclick="chgQty('${m.id}',-1)">−</button><b>${q}</b><button onclick="chgQty('${m.id}',1)">+</button></div>`:''}</div>`}).join('')).join('');
@@ -158,18 +165,20 @@ function chgQty(id,d){const m=S.menu.find(x=>x.id===id);if(!m)return;
   S.cart[id].qty=Math.max(0,S.cart[id].qty+d);render()}
 function viewClient(){
   const items=cartItems(),total=itemsTotal(items);
+  const cats=[...new Set(S.menu.filter(m=>m.active).map(m=>m.category))];
   app.innerHTML=`<div style="max-width:640px;margin:0 auto">
-  <div style="text-align:center">${logo()}<h1 style="margin:14px 0 2px">Marques <span style="color:var(--org)">Na Brasa</span></h1>
+  <div class="hero">${logo()}<h1>Marques <span style="color:var(--org)">Na Brasa</span></h1>
   <span class="badge">Mesa ${String(CLIENT_TABLE).padStart(2,'0')} · travada pelo QR</span></div>
   ${S.err?`<div class="err">${esc(S.err)}</div>`:''}${S.msg?`<div class="okbox">${esc(S.msg)}</div>`:''}
-  <div class="card" style="margin-top:16px"><label>Seu nome</label>
+  <div class="card client-card"><label>Seu nome</label>
   <input id="cl-name" placeholder="Ex.: João" value="${esc(S.clientName)}" oninput="S.clientName=this.value">
+  <nav class="catnav">${cats.map(c=>`<a href="#cat-${esc(c).replace(/[^a-zA-Z0-9]+/g,'-')}">${esc(c)}</a>`).join('')}</nav>
   ${menuHtml(true)}
-  <div class="row" style="margin-top:16px"><div class="total">Total <em>${money(total)}</em></div>
-  <button class="fix" onclick="sendClientOrder()" ${items.length?'':'disabled style="opacity:.45"'}>Enviar pedido pra casa</button></div>
   <div class="row" style="margin-top:10px"><button class="ghost" onclick="sendClientSignal('garcom')">Chamar garçom</button>
   <button class="ghost" onclick="sendClientSignal('conta')">Pedir a conta</button></div>
-  <p class="mut">O pedido cai na casa aguardando aceite. A mesa é a do QR escaneado — não dá pra trocar.</p></div></div>`;
+  <p class="mut">Status do pedido: enviado → aceito pela casa. A mesa é a do QR escaneado — não dá pra trocar.</p></div>
+  <div class="stickybar"><div class="total">Total <em>${money(total)}</em><div class="mut">${items.reduce((a,i)=>a+i.qty,0)} item(ns)</div></div>
+  <button onclick="sendClientOrder()" ${items.length?'':'disabled style="opacity:.45"'}>Enviar pedido</button></div></div>`;
 }
 async function sendClientOrder(){
   S.err='';S.msg='';const name=(S.clientName||'').trim();
@@ -178,7 +187,7 @@ async function sendClientOrder(){
   if(!OFFICIAL){S.err='Sistema ainda não ligado ao banco oficial — pedido não enviado.';return render()}
   const {error}=await sb.rpc('submit_table_request',{p_table:CLIENT_TABLE,p_code:CLIENT_CODE,p_name:name,p_type:'pedido',p_items:items});
   if(error){S.err='Não deu pra enviar: '+error.message;return render()}
-  S.cart={};S.msg='Pedido enviado! A casa já recebeu e vai aceitar na comanda da Mesa '+String(CLIENT_TABLE).padStart(2,'0')+'.';render();
+  S.cart={};S.msg='Pedido enviado! Aguardando a casa aceitar na comanda da Mesa '+String(CLIENT_TABLE).padStart(2,'0')+'.';render();
 }
 async function sendClientSignal(type){
   S.err='';S.msg='';
