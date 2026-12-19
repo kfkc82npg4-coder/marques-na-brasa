@@ -266,8 +266,8 @@ async function orderQty(oid,ix,d){const o=S.orders.find(x=>x.id===oid);if(!o)ret
   o.items[ix].qty+=d;if(o.items[ix].qty<=0)o.items.splice(ix,1);await saveOrder(o)}
 async function closeOrder(oid){
   const pay=prompt('Fechar conta — forma de pagamento? (Pix, Cartão, Dinheiro)','Pix');if(pay===null)return;
-  if(S.demo){const o=S.orders.find(x=>x.id===oid);o.status='fechada';o.payment_method=pay;o.closed_at=new Date().toISOString();demoSave()}
-  else await sb.from('orders').update({status:'fechada',payment_method:pay,closed_at:new Date().toISOString()}).eq('id',oid);
+  if(S.demo){const o=S.orders.find(x=>x.id===oid);o.status='fechada';o.payment_method=pay;o.closed_by_name=S.profile.name;o.closed_at=new Date().toISOString();demoSave()}
+  else await sb.from('orders').update({status:'fechada',payment_method:pay,closed_at:new Date().toISOString(),closed_by:S.user.id,closed_by_name:S.profile.name}).eq('id',oid);
   S.selOrder=null;S.msg='Conta fechada.';if(!S.demo)await loadAll();render();
 }
 async function acceptRequest(rid){
@@ -283,7 +283,7 @@ async function acceptRequest(rid){
     const items=[...(o.items||[])];
     (r.items||[]).forEach(i=>{const ex=items.find(x=>x.name===i.name);if(ex)ex.qty+=i.qty;else items.push({...i})});
     await sb.from('orders').update({items,total:itemsTotal(items),customer_name:r.customer_name||o.customer_name}).eq('id',o.id);
-    await sb.from('table_requests').update({status:'aceito'}).eq('id',rid);
+    await sb.from('table_requests').update({status:'aceito',accepted_by_name:S.profile.name}).eq('id',rid);
     await loadAll();
   }
   S.msg='Pedido da Mesa '+String(r.table_no).padStart(2,'0')+' aceito na comanda.';render();
@@ -357,20 +357,20 @@ function viewCaixa(){
     <div>${'<div class="mut" style="text-align:center">Hoje</div>'}${bal(inToday,outToday)}</div>
     <div><div class="mut" style="text-align:center">Semana</div>${bal(inWeek,outWeek)}</div>
     <div><div class="mut" style="text-align:center">Mês</div>${bal(inMonth,outMonth)}</div></div>
-  <div class="card"><h2>Lançar saída</h2><div class="row">
+  <div class="card" style="margin-bottom:14px"><h2>Mesas fechadas</h2>${closed.length?closed.slice(0,30).map(o=>`<div class="item"><div style="flex:1"><b>Mesa ${String(o.table_no).padStart(2,'0')}</b> ${esc(o.customer_name||'')} <span class="trace">· ${esc(o.payment_method||'')} · fechada por ${esc(o.closed_by_name||'—')}${o.closed_at?' · '+new Date(o.closed_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''}</span></div><span class="price">${money(o.total)}</span></div>`).join(''):'<p class="mut">Nenhuma mesa fechada ainda.</p>'}</div><div class="card"><h2>Lançar saída</h2><div class="row">
     <input id="ex-desc" placeholder="Descrição (ex.: gasolina)"><input id="ex-amt" type="number" step="0.01" min="0" placeholder="Valor">
     <select id="ex-cat"><option>Carro/transporte</option><option>Mercado/insumos</option><option>Funcionários</option><option>Aluguel/contas</option><option>Outros</option></select>
     <button class="fix" onclick="addExpense()">Lançar</button></div>
   ${S.expenses.map(e=>`<div class="item"><div style="flex:1"><b>${esc(e.description)}</b>
-    <div class="mut">${esc(e.category)} · ${e.expense_date.split('-').reverse().join('/')}</div></div>
+    <div class="trace">${esc(e.category)} · ${e.expense_date.split('-').reverse().join('/')} · registrado por ${esc(e.created_by_name||'—')}</div></div>
     <span class="price">− ${money(e.amount)}</span>
     <button class="ghost small" onclick="delExpense('${e.id}')">Excluir</button></div>`).join('')||'<p class="mut">Nenhuma saída lançada.</p>'}</div>`;
 }
 async function addExpense(){
   const description=$('#ex-desc').value.trim(),amount=parseFloat($('#ex-amt').value),category=$('#ex-cat').value;
   if(!description||isNaN(amount)){S.err='Informe descrição e valor da saída.';return render()}
-  if(S.demo){S.expenses.unshift({id:'e'+Date.now(),description,amount,category,expense_date:new Date().toISOString().slice(0,10)});demoSave()}
-  else{await sb.from('expenses').insert({description,amount,category});await loadAll()}
+  if(S.demo){S.expenses.unshift({id:'e'+Date.now(),description,amount,category,created_by_name:S.profile.name,expense_date:new Date().toISOString().slice(0,10)});demoSave()}
+  else{await sb.from('expenses').insert({description,amount,category,created_by:S.user.id,created_by_name:S.profile.name});await loadAll()}
   render();
 }
 async function delExpense(id){
