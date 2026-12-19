@@ -50,7 +50,7 @@ h2{margin:4px 0 14px}h3{margin:18px 0 6px;color:var(--org2)}
 @media print{body{background:#fff;color:#000}.no-print{display:none!important}.card{box-shadow:none;border-color:#ccc;background:#fff;color:#000}.mesa{break-inside:avoid}}
 </style></head><body>
 <div id="app" class="wrap"></div>
-<div class="foot no-print">Desenvolvido por <b>EM Desenvolvimento</b> · v1.0.0</div>
+<div class="foot no-print">Desenvolvido por <b>EM Desenvolvimento</b> · v1.1.0</div>
 <script>
 const $=s=>document.querySelector(s), app=$('#app');
 const money=v=>'R$ '+Number(v||0).toFixed(2).replace('.',',');
@@ -381,14 +381,14 @@ async function delExpense(id){
 function viewAcesso(){
   if(!S.profile.is_support)return `<div class="card">Só o suporte libera acessos e escolhe as abas de cada pessoa.</div>`;
   return `<h2>Acesso</h2><p class="mut">Cada pessoa entra com nome e senha, e só aparecem as abas liberadas pra ela. Quem pede primeiro acesso cai aqui aguardando.</p>
-  <div class="grid">${S.profiles.map(p=>`<div class="card">
+  <div class="card" style="margin-bottom:14px"><h2>Cadastrar novo acesso</h2><div class="row"><input id="na-name" placeholder="Nome da pessoa" autocomplete="off"><input id="na-pass" type="password" placeholder="Senha inicial (mín. 6)" autocomplete="new-password"></div><div class="chk" style="margin:12px 0">${TABS.map(t=>`<label><input type="checkbox" id="na-tab-${t[0]}"> ${t[1]}</label>`).join('')}<label><input type="checkbox" id="na-admin"> Administrador (suporte)</label></div><button onclick="createAccess()">Cadastrar novo acesso</button><p class="mut">O acesso já nasce liberado com as abas marcadas. Administrador enxerga todas as abas e libera a equipe.</p></div><div class="grid">${S.profiles.map(p=>`<div class="card">
     <b>${esc(p.name)}</b> ${p.is_support?'<span class="badge ok">suporte</span>':p.approved?'<span class="badge ok">liberado</span>':'<span class="badge alert">aguardando liberação</span>'}
     <div class="chk">${TABS.map(t=>`<label><input type="checkbox" id="tab-${p.id}-${t[0]}" ${(p.tabs||[]).includes(t[0])||p.is_support?'checked':''} ${p.is_support?'disabled':''}> ${t[1]}</label>`).join('')}</div>
     ${p.is_support?'':`<div class="row"><button class="small" onclick="saveAccess('${p.id}',true)">Liberar com estas abas</button>
     <button class="ghost small" onclick="saveAccess('${p.id}',false)">Bloquear</button></div>`}
   </div>`).join('')||'<div class="card">Nenhum acesso ainda.</div>'}</div>`;
 }
-async function saveAccess(id,approved){
+async function createAccess(){S.err='';S.msg='';const name=$('#na-name').value.trim(),pass=$('#na-pass').value;const tabs=TABS.map(t=>t[0]).filter(t=>document.getElementById('na-tab-'+t)?.checked);const admin=$('#na-admin').checked;const allTabs=TABS.map(t=>t[0]);if(!name||pass.length<6){S.err='Informe nome e senha inicial de pelo menos 6 caracteres.';return render()}if(S.demo){S.profiles.push({id:'p'+Date.now(),name,approved:true,is_support:admin,tabs:admin?allTabs:tabs});demoSave();S.msg='Novo acesso cadastrado e liberado: '+name;return render()}const sb2=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY,{auth:{storageKey:'marques-new-access',persistSession:false,autoRefreshToken:false}});const {data,error}=await sb2.auth.signUp({email:emailOf(name),password:pass});if(error||!data.user){S.err='Não deu pra cadastrar: '+(error?error.message:'usuário não criado');return render()}const {error:e2}=await sb2.from('profiles').insert({id:data.user.id,name});await sb2.auth.signOut();if(e2){S.err='Usuário criado, mas o perfil falhou (nome já cadastrado?): '+e2.message;await loadAll();return render()}const {error:e3}=await sb.from('profiles').update({approved:true,is_support:admin,tabs:admin?allTabs:tabs}).eq('id',data.user.id);if(e3){S.err='Cadastro criado aguardando liberação: '+e3.message;await loadAll();return render()}S.msg='Novo acesso cadastrado e liberado: '+name;await loadAll();render()} async function saveAccess(id,approved){
   const tabs=TABS.map(t=>t[0]).filter(t=>document.getElementById('tab-'+id+'-'+t)?.checked);
   if(S.demo){const p=S.profiles.find(x=>x.id===id);p.approved=approved;p.tabs=tabs;demoSave()}
   else{await sb.from('profiles').update({approved,tabs}).eq('id',id);await loadAll()}
